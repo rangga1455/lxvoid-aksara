@@ -71,6 +71,8 @@ class AppUpdateService {
     Dio? dio,
     AppUpdatePlatformService? platform,
     String? repoSlug,
+    this.latestReleaseUrlOverride,
+    this.tempDirectoryProvider,
   })  : _dio = dio ?? HttpService.instance.dio,
         _platform = platform ?? AppUpdatePlatformService.instance,
         _repoSlug = repoSlug ?? AppConstants.githubUpdateRepo;
@@ -80,6 +82,8 @@ class AppUpdateService {
   final Dio _dio;
   final AppUpdatePlatformService _platform;
   final String _repoSlug;
+  final String? latestReleaseUrlOverride;
+  final Future<Directory> Function()? tempDirectoryProvider;
 
   /// Normalizes a version tag like `v1.2.3+4` -> `1.2.3`.
   static String normalizeVersion(String raw) {
@@ -168,7 +172,8 @@ class AppUpdateService {
     final appInfo = await _platform.getAppInfo();
     final currentVersion = normalizeVersion(appInfo.versionName);
 
-    final url = 'https://api.github.com/repos/$_repoSlug/releases/latest';
+    final url = latestReleaseUrlOverride ??
+        'https://api.github.com/repos/$_repoSlug/releases/latest';
     try {
       final resp = await _dio.get<dynamic>(
         url,
@@ -267,7 +272,9 @@ class AppUpdateService {
     required void Function(int received, int total) onProgress,
     CancelToken? cancelToken,
   }) async {
-    final tempDir = await getTemporaryDirectory();
+    final tempDir = tempDirectoryProvider != null
+        ? await tempDirectoryProvider!()
+        : await getTemporaryDirectory();
     final updatesDir = Directory(p.join(tempDir.path, 'updates'));
     if (!await updatesDir.exists()) {
       await updatesDir.create(recursive: true);
