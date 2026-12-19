@@ -16,6 +16,7 @@ import '../../services/app_update_platform_service.dart';
 import '../../services/doh_service.dart';
 import '../../services/suwayomi_bridge_service.dart';
 import 'app_update_dialog.dart';
+import 'changelog_dialog.dart';
 import 'categories_screen.dart';
 import 'download_queue_screen.dart';
 import 'settings_screen.dart';
@@ -1578,6 +1579,12 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           subtitle: const Text(
             'Panah / A-D: Halaman • W-S: Scroll • PageUp/Down: Chapter • Space/F: HUD • P: Auto-Scroll • +/-/0: Zoom • Esc: Keluar',
           ),
+        ),
+        ListTile(
+          leading: const Icon(Icons.auto_awesome_outlined),
+          title: const Text('Riwayat Perubahan'),
+          subtitle: const Text('Yang baru di tiap versi'),
+          onTap: () => showFullChangelog(context),
         ),
         ListTile(
           leading: const Icon(Icons.description_outlined),

@@ -11,6 +11,7 @@ import '../browse/browse_screen.dart';
 import '../history/history_screen.dart';
 import '../library/library_screen.dart';
 import '../more/app_update_dialog.dart';
+import '../more/changelog_dialog.dart';
 import '../more/more_screen.dart';
 import '../updates/updates_screen.dart';
 
@@ -53,6 +54,9 @@ class _MainShellState extends ConsumerState<MainShell> {
     if (!_startupUpdateChecked &&
         !Platform.environment.containsKey('FLUTTER_TEST')) {
       _startupUpdateChecked = true;
+      // "Yang Baru" first, so it never stacks on top of the update dialog.
+      await showWhatsNewIfUpdated(context, ref);
+      if (!mounted) return;
       final settings = ref.read(settingsProvider).value;
       if (settings == null || settings.autoCheckAppUpdate) {
         // Silent startup check (no-op on 404 / unpublished repo / offline).

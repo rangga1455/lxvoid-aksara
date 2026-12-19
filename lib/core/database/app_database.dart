@@ -257,6 +257,18 @@ class AppDatabase {
     return AppSettings.fromKeyValues(map);
   }
 
+  /// True when this database was used before: any saved setting or any
+  /// manga row. Used to tell an update apart from a fresh install.
+  Future<bool> hasExistingUserData() async {
+    final db = await database;
+    Future<bool> hasRows(String table) async {
+      final rows = await db.rawQuery('SELECT 1 FROM $table LIMIT 1');
+      return rows.isNotEmpty;
+    }
+
+    return await hasRows('app_settings') || await hasRows('manga');
+  }
+
   Future<void> saveSettings(AppSettings settings) async {
     final db = await database;
     final kv = settings.toKeyValues();

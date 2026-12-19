@@ -31,7 +31,7 @@ void main() {
             await req.response.close();
             return;
           }
-          final tag = mode == 'same' ? 'v1.0.0' : 'v1.1.0';
+          final tag = mode == 'same' ? 'v1.1.0' : 'v1.2.0';
           final base = 'http://127.0.0.1:${server.port}';
           req.response.statusCode = 200;
           req.response.headers.contentType = ContentType.json;
@@ -97,24 +97,24 @@ void main() {
       mode = '404';
       final res = await buildService().checkForUpdate();
       expect(res.status, AppUpdateCheckStatus.noPublicReleaseYet);
-      expect(res.currentVersion, '1.0.0');
+      expect(res.currentVersion, '1.1.0');
     });
 
     test('reports upToDate when latest release matches current version', () async {
       mode = 'same';
       final res = await buildService().checkForUpdate();
       expect(res.status, AppUpdateCheckStatus.upToDate);
-      expect(res.release?.version, '1.0.0');
+      expect(res.release?.version, '1.1.0');
     });
 
-    test('detects v1.1.0 update, downloads APK with progress, and cleans stale APKs', () async {
+    test('detects v1.2.0 update, downloads APK with progress, and cleans stale APKs', () async {
       mode = 'update';
       final svc = buildService();
       final res = await svc.checkForUpdate();
 
       expect(res.status, AppUpdateCheckStatus.updateAvailable);
       expect(res.release, isNotNull);
-      expect(res.release!.version, '1.1.0');
+      expect(res.release!.version, '1.2.0');
       expect(res.release!.changelog, contains('Hitomi'));
       expect(res.release!.preferredApk, isNotNull);
 

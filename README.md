@@ -1,53 +1,107 @@
-# Lxvoid Aksara
+<p align="center">
+  <img src="assets/branding/lxvoid_aksara_logo.png" alt="Logo Lxvoid Aksara" width="112">
+</p>
 
-Aplikasi pembaca **Manga / Manhwa / Komik** lintas platform (**Android & Windows**) yang ringan bagian dari ekosistem **Lxvoid**, terinspirasi dari **Mihon**, dibangun menggunakan **Flutter (Dart)** + **SQLite** + **Extension Engine modular lintas platform** + **DNS over HTTPS (DoH)**.
+<h1 align="center">Lxvoid Aksara</h1>
 
-## Fitur Utama
-- **Library & Categories:** Tab kategori kustom, pencarian real-time, filter (*Belum Dibaca*, *Terunduh*, *Tamat*, *Sudah Dimulai*), sortir lengkap, tampilan *Compact Grid / Comfortable Grid / List*, badge unread & download, serta **Global Library Update**.
-- **Sistem Extension Modular (Android & Windows):**
-  - Mendukung repo eksternal berbasis URL `index.json` (GitHub Raw / HTTPS / file lokal) dan impor file `.json` langsung.
-  - 3 engine lintas platform: `mangadex_api` (bawaan contoh legal menggunakan MangaDex Public API v5), `html_css` (CSS selector scraper), dan `json_api` (REST API generik).
-  - Instal, update, aktif/nonaktifkan, dan hapus extension langsung dari tab **Browse → Extensions**.
-- **Local Source:** Membaca folder komik lokal, `.cbz`, `.zip`, `cover.jpg/png/webp`, serta `details.json` yang kompatibel dengan format Mihon.
-- **Global Search & Migrate:** Cari di semua source aktif sekaligus, serta migrasi judul di Library dari satu source ke source lain tanpa kehilangan progress baca & kategori.
-- **Reader Lintas Platform:**
-  - 5 mode baca: **Webtoon (Long Strip)**, **Manga (RTL)**, **Komik (LTR)**, **2 Halaman (RTL)**, dan **2 Halaman (LTR)** — bisa diatur default maupun per judul.
-  - **Kontrol Android:** Tap zones kiri/tengah/kanan, swipe, pinch-to-zoom.
-  - **Kontrol Windows:** Shortcut keyboard (`Panah`/`A-D` pindah halaman, `W-S` scroll, `PageUp`/`PageDown` pindah chapter, `Space`/`F`/`H` HUD, `+`/`-`/`0` zoom, `Esc` keluar) + scroll mouse.
-- **Offline Download Queue:** Unduh chapter satu per satu atau massal (multi-select), lengkap dengan antrean *Pause / Resume / Retry / Cancel* dan pembacaan offline otomatis.
-- **Updates, History & Incognito:** Feed chapter terbaru, riwayat baca dengan tombol **Lanjut** ke halaman terakhir, dan **Mode Incognito**.
-- **Backup & Restore:** Ekspor/impor file `.json` untuk memindahkan seluruh library, kategori, progress, repo, dan pengaturan antara **Android ↔ Windows**.
-- **Penghematan RAM:** Pengaturan batas maksimal RAM cache gambar (40–250 MB), optimasi decode sesuai resolusi layar, dan tombol bersihkan cache.
+<p align="center">
+  Pembaca manga, manhwa, dan komik yang ringan untuk <b>Android</b> dan <b>Windows</b>.<br>
+  Terinspirasi Mihon, dibangun dengan Flutter.
+</p>
+
+<p align="center">
+  <a href="https://github.com/rangga1455/lxvoid-aksara/releases/latest"><img alt="Rilis terbaru" src="https://img.shields.io/github/v/release/rangga1455/lxvoid-aksara?label=rilis&color=6f5bd3"></a>
+  <img alt="Platform" src="https://img.shields.io/badge/platform-Android%20%7C%20Windows-3b82f6">
+  <img alt="Flutter" src="https://img.shields.io/badge/Flutter-3.50-02569B?logo=flutter">
+</p>
 
 ---
 
-## Cara Menjalankan & Build
+## Unduh
 
-### 1. Windows (EXE)
-Karena Flutter di Windows memerlukan izin symlink untuk plugin desktop:
-1. Aktifkan **Developer Mode** sekali saja di Windows:
-   - Tekan `Win + R`, ketik `ms-settings:developers`, tekan Enter, lalu aktifkan **Developer Mode**.
-2. Jalankan aplikasi langsung:
-   ```powershell
-   cd "D:\prompting ai\komiflow"
-   flutter run -d windows
-   ```
-3. Atau compile menjadi aplikasi `.exe` rilis:
-   ```powershell
-   flutter build windows --release
-   ```
-   Hasil build berada di: `build\windows\x64\runner\Release\LxvoidAksara.exe`.
+Ambil APK terbaru di halaman **[Releases](https://github.com/rangga1455/lxvoid-aksara/releases/latest)**. Pilih sesuai prosesor HP:
 
-### 2. Android (APK)
-1. Pasang **Android Studio** (atau Android SDK Command-Line Tools), lalu jalankan `flutter doctor --android-licenses`.
-2. Build APK rilis (split per ABI agar ukuran APK lebih kecil):
-   ```powershell
-   cd "D:\prompting ai\komiflow"
-   flutter build apk --release --split-per-abi
-   ```
-   Hasil APK berada di: `build\app\outputs\flutter-apk\`.
+| File | Untuk |
+|---|---|
+| `app-arm64-v8a-release.apk` | Hampir semua HP Android modern (**pilih ini kalau ragu**) |
+| `app-armeabi-v7a-release.apk` | HP Android lama (32-bit) |
+| `app-x86_64-release.apk` | Emulator dan perangkat x86 |
 
----
+Butuh **Android 7.0** atau lebih baru. Setelah terpasang, aplikasi memberi tahu sendiri saat ada versi baru dan bisa langsung mengunduh serta memasangnya.
 
-## Membuat & Menambahkan Repo Extension Sendiri
-Lihat contoh lengkap dan dokumentasi schema di folder [`extension_repo_example/`](extension_repo_example/README.md).
+## Fitur
+
+### Membaca
+- **5 mode baca**: Webtoon (long strip), Manga (kanan ke kiri), Komik (kiri ke kanan), dan 2 halaman (RTL/LTR). Bisa diatur default atau per judul.
+- **Auto-scroll** webtoon dengan 10 tingkat kecepatan.
+- **Filter malam**: peredup layar dan warna hangat.
+- **Kartu transisi** antar-chapter, dengan peringatan kalau ada chapter yang terlewat.
+- Android: zona ketuk, geser, pinch-to-zoom, **tombol volume** untuk pindah halaman, dan layar penuh imersif.
+- Windows: shortcut keyboard lengkap dan scroll mouse.
+
+### Mencari komik
+- **Extension Mihon (`.apk`) langsung di Android**, tanpa PC atau server. Kompatibel dengan repo populer berbasis `extensions-lib` 1.4 dan 1.6.
+- **Global Search** di semua source sekaligus, dengan filter **genre** (sertakan/kecualikan), **status**, dan **bahasa**.
+- **Sumber Lain**: dari detail komik, lihat komik yang sama di semua source beserta jumlah chapter dan chapter terbarunya, lalu pindahkan Library ke source yang paling lengkap.
+- **Pin source** favorit dan atur preferensi tiap extension.
+- **Local Source**: baca folder, `.cbz`, dan `.zip` dari penyimpanan sendiri.
+
+### Koleksi
+- **Library** dengan kategori, filter, sortir, dan tampilan grid/list. Tekan lama untuk memilih banyak komik sekaligus.
+- **Updates** chapter baru, dengan pengecekan otomatis di latar belakang (6/12/24 jam, opsi khusus Wi-Fi atau saat mengisi daya).
+- **History** dengan tombol lanjut baca, plus **Mode Incognito**.
+- **Statistik baca**: chapter dibaca, komik selesai, progres, status koleksi, dan genre favorit.
+- **Unduhan offline** dengan antrean, bisa disimpan sebagai `.cbz`.
+- **Backup & restore** `.json`, bisa dipindah antara Android dan Windows.
+
+### Jaringan & privasi
+- **DNS over HTTPS** multi-provider (Cloudflare, Google, Quad9, AdGuard) dengan fallback otomatis. Tidak perlu mengatur Private DNS di HP.
+- Mendukung gambar **AVIF**.
+- Opsi kunci aplikasi dan blokir screenshot.
+
+## Membangun dari kode sumber
+
+Kebutuhan: **Flutter 3.50+** (Dart 3.14+). Untuk Android juga perlu Android SDK dan **JDK 21**.
+
+```powershell
+git clone https://github.com/rangga1455/lxvoid-aksara.git
+cd lxvoid-aksara
+flutter pub get
+```
+
+**Android**
+
+```powershell
+flutter build apk --release --split-per-abi
+```
+
+Hasilnya ada di `build/app/outputs/flutter-apk/`. Tanpa file `android/key.properties`, APK ditandatangani dengan kunci debug, jadi tidak bisa dipasang sebagai update di atas APK resmi.
+
+**Windows**
+
+Aktifkan **Developer Mode** Windows sekali (`Win + R` → `ms-settings:developers`), lalu:
+
+```powershell
+flutter build windows --release
+```
+
+Hasilnya `build/windows/x64/runner/Release/LxvoidAksara.exe`.
+
+**Tes**
+
+```powershell
+dart analyze
+flutter test
+```
+
+## Repo extension sendiri
+
+Selain extension Mihon, aplikasi juga mendukung repo extension berbasis `index.json` (engine `html_css`, `json_api`, dan MangaDex). Contoh dan skemanya ada di [`extension_repo_example/`](extension_repo_example/README.md).
+
+## Riwayat perubahan
+
+Lihat [CHANGELOG.md](CHANGELOG.md).
+
+## Catatan
+
+Lxvoid Aksara tidak menyediakan atau meng-hosting konten apa pun. Semua komik berasal dari source pihak ketiga yang dipasang sendiri oleh pengguna. Aplikasi ini tidak berafiliasi dengan Mihon maupun pengelola extension mana pun.

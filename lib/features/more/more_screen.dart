@@ -9,6 +9,7 @@ import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
 import 'app_update_dialog.dart';
 import 'categories_screen.dart';
+import 'changelog_dialog.dart';
 import 'download_queue_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
@@ -386,6 +387,15 @@ class MoreScreen extends ConsumerWidget {
           },
           icon: const Icon(Icons.system_update_rounded, size: 18),
           label: const Text('Periksa Pembaruan'),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () {
+            Navigator.of(context).pop();
+            showFullChangelog(context);
+          },
+          icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+          label: const Text('Riwayat Perubahan'),
         ),
       ],
     );

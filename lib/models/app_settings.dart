@@ -52,6 +52,7 @@ class AppSettings {
     this.downloadAsCbz = false,
     this.autoCheckAppUpdate = true,
     this.skippedAppVersion = '',
+    this.lastSeenAppVersion = '',
     this.backgroundUpdateIntervalHours = 0,
     this.backgroundUpdateWifiOnly = true,
     this.backgroundUpdateOnlyCharging = false,
@@ -142,6 +143,10 @@ class AppSettings {
   /// Normalized version string skipped by the user (e.g. `1.1.0`).
   final String skippedAppVersion;
 
+  /// Version whose "Yang Baru" changelog was last shown. Empty on a fresh
+  /// install, so the first launch shows nothing.
+  final String lastSeenAppVersion;
+
   /// Periodic background library chapter check interval in hours on Android
   /// (`0` = disabled; supported presets: `0`, `6`, `12`, `24`).
   final int backgroundUpdateIntervalHours;
@@ -203,6 +208,7 @@ class AppSettings {
     bool? downloadAsCbz,
     bool? autoCheckAppUpdate,
     String? skippedAppVersion,
+    String? lastSeenAppVersion,
     int? backgroundUpdateIntervalHours,
     bool? backgroundUpdateWifiOnly,
     bool? backgroundUpdateOnlyCharging,
@@ -268,6 +274,7 @@ class AppSettings {
       downloadAsCbz: downloadAsCbz ?? this.downloadAsCbz,
       autoCheckAppUpdate: autoCheckAppUpdate ?? this.autoCheckAppUpdate,
       skippedAppVersion: skippedAppVersion ?? this.skippedAppVersion,
+      lastSeenAppVersion: lastSeenAppVersion ?? this.lastSeenAppVersion,
       backgroundUpdateIntervalHours:
           (backgroundUpdateIntervalHours ?? this.backgroundUpdateIntervalHours)
               .clamp(0, 168),
@@ -325,6 +332,7 @@ class AppSettings {
     'download_as_cbz': downloadAsCbz ? '1' : '0',
     'auto_check_app_update': autoCheckAppUpdate ? '1' : '0',
     'skipped_app_version': skippedAppVersion,
+    'last_seen_app_version': lastSeenAppVersion,
     'bg_update_interval_hours': backgroundUpdateIntervalHours.toString(),
     'bg_update_wifi_only': backgroundUpdateWifiOnly ? '1' : '0',
     'bg_update_only_charging': backgroundUpdateOnlyCharging ? '1' : '0',
@@ -395,6 +403,7 @@ class AppSettings {
       downloadAsCbz: map['download_as_cbz'] == '1',
       autoCheckAppUpdate: map['auto_check_app_update'] != '0',
       skippedAppVersion: map['skipped_app_version'] ?? '',
+      lastSeenAppVersion: map['last_seen_app_version'] ?? '',
       backgroundUpdateIntervalHours:
           (int.tryParse(map['bg_update_interval_hours'] ?? '0') ?? 0)
               .clamp(0, 168),

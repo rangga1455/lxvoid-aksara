@@ -1,6 +1,6 @@
 class AppConstants {
   static const String appName = 'Lxvoid Aksara';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.0';
   static const String appLogoAsset = 'assets/branding/lxvoid_aksara_logo.png';
 
   /// GitHub `owner/repo` queried for stable APK updates via GitHub Releases API.
