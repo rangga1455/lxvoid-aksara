@@ -206,9 +206,11 @@ void main() {
       expect(find.text('Pembaruan Tersedia'), findsOneWidget);
       expect(find.text('v1.0.0 → v1.1.0'), findsOneWidget);
       expect(find.textContaining('Perbaikan Hitomi AVIF'), findsOneWidget);
-      expect(find.text('Lewati'), findsOneWidget);
+      // Markdown list markers are rendered as bullets, not shown raw.
+      expect(find.textContaining('- Perbaikan'), findsNothing);
+      expect(find.text('Lewati Versi Ini'), findsOneWidget);
 
-      await tester.tap(find.text('Lewati'));
+      await tester.tap(find.text('Lewati Versi Ini'));
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await tester.pumpAndSettle();
 

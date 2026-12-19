@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/utils/release_notes_parser.dart';
 import '../../core/widgets/app_snackbar.dart';
 import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
@@ -268,11 +269,8 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                   color: cs.surfaceContainerHighest.withValues(alpha: 0.6),
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      widget.release.changelog,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+                    child: ReleaseNotesView(markdown: widget.release.changelog),
                   ),
                 ),
               ],
@@ -311,42 +309,163 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
           ),
         ),
       ),
+      actionsPadding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
       actions: [
         if (_downloading)
-          TextButton(
-            onPressed: () => _cancelToken?.cancel('user cancelled'),
-            child: const Text('Batalkan'),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => _cancelToken?.cancel('user cancelled'),
+              child: const Text('Batalkan'),
+            ),
           )
-        else ...[
-          TextButton(
-            onPressed: () {
-              widget.onSkipVersion();
-              Navigator.of(context).pop();
-            },
-            child: const Text('Lewati'),
+        else
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              FilledButton.icon(
+                onPressed: _downloadAndInstall,
+                icon: Icon(
+                  canDirectInstall
+                      ? Icons.download_rounded
+                      : Icons.open_in_new_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  _downloadedApk != null
+                      ? 'Pasang Sekarang'
+                      : canDirectInstall
+                          ? 'Unduh & Pasang'
+                          : 'Buka Rilis',
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () {
+                        widget.onSkipVersion();
+                        Navigator.of(context).pop();
+                      },
+                      child: const Text('Lewati Versi Ini'),
+                    ),
+                  ),
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Nanti'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Nanti'),
-          ),
-          FilledButton.icon(
-            onPressed: _downloadAndInstall,
-            icon: Icon(
-              canDirectInstall
-                  ? Icons.download_rounded
-                  : Icons.open_in_new_rounded,
-              size: 18,
-            ),
-            label: Text(
-              _downloadedApk != null
-                  ? 'Pasang Sekarang'
-                  : canDirectInstall
-                      ? 'Unduh & Pasang'
-                      : 'Buka Rilis',
-            ),
-          ),
-        ],
       ],
+    );
+  }
+}
+
+/// Release notes rendered from their Markdown: headings, bullet points and
+/// bold text instead of raw `###`, `-` and `**`.
+class ReleaseNotesView extends StatelessWidget {
+  const ReleaseNotesView({super.key, required this.markdown});
+
+  final String markdown;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final blocks = parseReleaseNotes(markdown);
+    if (blocks.isEmpty) {
+      return Text(markdown.trim(), style: theme.textTheme.bodyMedium);
+    }
+
+    TextSpan spansOf(ReleaseNoteBlock block, TextStyle? base) => TextSpan(
+          style: base,
+          children: [
+            for (final s in block.spans)
+              TextSpan(
+                text: s.text,
+                style: TextStyle(
+                  fontWeight: s.bold ? FontWeight.w700 : null,
+                  fontStyle: s.italic ? FontStyle.italic : null,
+                  fontFamily: s.code ? 'monospace' : null,
+                  backgroundColor:
+                      s.code ? cs.surfaceContainerHighest : null,
+                ),
+              ),
+          ],
+        );
+
+    final children = <Widget>[];
+    for (var i = 0; i < blocks.length; i++) {
+      final block = blocks[i];
+      switch (block.type) {
+        case ReleaseNoteBlockType.heading:
+          children.add(
+            Padding(
+              padding: EdgeInsets.only(top: i == 0 ? 0 : 10, bottom: 4),
+              child: Text.rich(
+                spansOf(
+                  block,
+                  theme.textTheme.titleSmall?.copyWith(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+            ),
+          );
+        case ReleaseNoteBlockType.bullet:
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(top: 7, right: 10),
+                    child: Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: cs.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Text.rich(
+                      spansOf(
+                        block,
+                        theme.textTheme.bodyMedium?.copyWith(height: 1.35),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        case ReleaseNoteBlockType.paragraph:
+          children.add(
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text.rich(
+                spansOf(
+                  block,
+                  theme.textTheme.bodyMedium?.copyWith(height: 1.35),
+                ),
+              ),
+            ),
+          );
+      }
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: children,
     );
   }
 }
