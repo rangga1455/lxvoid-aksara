@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/debouncer.dart';
 import '../../core/utils/friendly_error.dart';
 import '../../core/utils/language_catalog.dart';
 import '../../core/widgets/empty_state.dart';
@@ -26,15 +27,49 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
   static const String _repoLocalImport = '__local_import__';
 
   final TextEditingController _searchCtrl = TextEditingController();
+  final Debouncer _searchDebouncer = Debouncer();
   String _search = '';
   String _selectedRepoUrl = _repoAll;
   final Map<String, int> _repoVisibleLimits = {};
   final Set<String> _installingIds = {};
 
+  // Memoized language counts so typing in the search box never re-scans
+  // 4,000+ catalog entries on every keystroke.
+  List<RepoFetchResult>? _langCountReposRef;
+  List<InstalledExtension>? _langCountInstalledRef;
+  bool? _langCountShowNsfw;
+  String? _langCountSelectedRepo;
+  Map<String, int> _cachedLanguageCounts = const {};
+
   @override
   void dispose() {
+    _searchDebouncer.dispose();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSearchInputChanged(String value) {
+    if (value.isEmpty) {
+      _searchDebouncer.cancel();
+      if (_search.isNotEmpty) {
+        setState(() => _search = '');
+      }
+      return;
+    }
+    _searchDebouncer.run(() {
+      if (!mounted) return;
+      if (_search != value) {
+        setState(() => _search = value);
+      }
+    });
+  }
+
+  void _clearSearch() {
+    _searchDebouncer.cancel();
+    _searchCtrl.clear();
+    if (_search.isNotEmpty) {
+      setState(() => _search = '');
+    }
   }
 
   @override
@@ -97,7 +132,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     }).toList();
 
     final selectedRepoObj = repoMapByUrl[_selectedRepoUrl];
-    final languageCounts = _buildLanguageCountsForActiveScope(
+    final languageCounts = _getMemoizedLanguageCounts(
       repoResultsList: repoResultsList,
       installedList: installedList,
       showNsfw: showNsfw,
@@ -154,7 +189,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             selectedRepoObj: selectedRepoObj,
             isCompact: isCompact,
           ),
-        // ==================== CONTENT LIST ====================
+        // ==================== CONTENT LIST (LAZY SLIVERS) ====================
         Expanded(
           child: RefreshIndicator(
             onRefresh: () async {
@@ -166,114 +201,133 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1040),
-                child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
-                  children: [
+                child: CustomScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  slivers: [
                     if (!isCompact && selectedRepoObj != null)
-                      _buildSelectedRepoHeaderCard(
-                        context,
-                        repo: selectedRepoObj,
-                        installedCount: filteredInstalledGroups.length,
-                        availableTotal: fetchedRepoByUrl[selectedRepoObj.url]
-                            ?.extensions
-                            .length,
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: _buildSelectedRepoHeaderCard(
+                            context,
+                            repo: selectedRepoObj,
+                            installedCount: filteredInstalledGroups.length,
+                            availableTotal:
+                                fetchedRepoByUrl[selectedRepoObj.url]
+                                    ?.extensions
+                                    .length,
+                          ),
+                        ),
                       ),
 
                     // 1. Pembaruan tersedia
                     if (updateCandidates.isNotEmpty &&
                         _selectedRepoUrl != _repoLocalImport) ...[
-                      _sectionHeader(
-                        context,
-                        'Pembaruan tersedia (${updateCandidates.length})',
-                        icon: Icons.system_update_alt_rounded,
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                        sliver: SliverToBoxAdapter(
+                          child: _sectionHeader(
+                            context,
+                            'Pembaruan tersedia (${updateCandidates.length})',
+                            icon: Icons.system_update_alt_rounded,
+                          ),
+                        ),
                       ),
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: Column(
-                          children: [
-                            for (var i = 0; i < updateCandidates.length; i++) ...[
-                              if (i > 0) const Divider(height: 1, indent: 68),
-                              _buildAvailableTile(
-                                context,
-                                manifest: updateCandidates[i].manifest,
-                                repoUrl: updateCandidates[i].repoUrl,
-                                installedMap: installedMap,
-                                installedByPkg: installedByPkg,
-                                repoMapByUrl: repoMapByUrl,
-                                forceUpdateBadge: true,
-                              ),
-                            ],
-                          ],
+                      ..._buildLazyCardSlivers(
+                        context,
+                        itemCount: updateCandidates.length,
+                        itemBuilder: (ctx, i) => _buildAvailableTile(
+                          ctx,
+                          manifest: updateCandidates[i].manifest,
+                          repoUrl: updateCandidates[i].repoUrl,
+                          installedMap: installedMap,
+                          installedByPkg: installedByPkg,
+                          repoMapByUrl: repoMapByUrl,
+                          forceUpdateBadge: true,
                         ),
                       ),
                     ],
 
                     // 2. Terpasang
-                    _sectionHeader(
-                      context,
-                      selectedRepoObj != null
-                          ? 'Terpasang • ${selectedRepoObj.shortDisplayName} (${filteredInstalledGroups.length})'
-                          : _selectedRepoUrl == _repoLocalImport
-                              ? 'Terpasang • Impor Lokal (${filteredInstalledGroups.length})'
-                              : 'Terpasang (${filteredInstalledGroups.length})',
-                      icon: Icons.check_circle_outline_rounded,
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                      sliver: SliverToBoxAdapter(
+                        child: _sectionHeader(
+                          context,
+                          selectedRepoObj != null
+                              ? 'Terpasang • ${selectedRepoObj.shortDisplayName} (${filteredInstalledGroups.length})'
+                              : _selectedRepoUrl == _repoLocalImport
+                                  ? 'Terpasang • Impor Lokal (${filteredInstalledGroups.length})'
+                                  : 'Terpasang (${filteredInstalledGroups.length})',
+                          icon: Icons.check_circle_outline_rounded,
+                        ),
+                      ),
                     ),
                     if (filteredInstalledGroups.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 8,
-                        ),
-                        child: Text(
-                          selectedRepoObj != null
-                              ? 'Belum ada extension terpasang dari repo ini.'
-                              : 'Belum ada extension terpasang yang cocok dengan filter.',
-                          style: TextStyle(
-                            color:
-                                Theme.of(context).colorScheme.onSurfaceVariant,
-                            fontSize: 13,
+                      SliverPadding(
+                        padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
+                        sliver: SliverToBoxAdapter(
+                          child: Text(
+                            selectedRepoObj != null
+                                ? 'Belum ada extension terpasang dari repo ini.'
+                                : 'Belum ada extension terpasang yang cocok dengan filter.',
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                              fontSize: 13,
+                            ),
                           ),
                         ),
                       )
                     else
-                      Card(
-                        margin: const EdgeInsets.only(bottom: 10),
-                        child: Column(
-                          children: [
-                            for (var i = 0;
-                                i < filteredInstalledGroups.length;
-                                i++) ...[
-                              if (i > 0) const Divider(height: 1, indent: 68),
-                              _buildInstalledGroupTile(
-                                context,
-                                filteredInstalledGroups[i],
-                                repoName: _resolveRepoLabel(
-                                  filteredInstalledGroups[i].repoUrl,
-                                  repoMapByUrl,
-                                ),
-                                enabledLanguages: enabledLanguages,
-                                isCompact: isCompact,
-                              ),
-                            ],
-                          ],
+                      ..._buildLazyCardSlivers(
+                        context,
+                        itemCount: filteredInstalledGroups.length,
+                        itemBuilder: (ctx, i) => _buildInstalledGroupTile(
+                          ctx,
+                          filteredInstalledGroups[i],
+                          repoName: _resolveRepoLabel(
+                            filteredInstalledGroups[i].repoUrl,
+                            repoMapByUrl,
+                          ),
+                          enabledLanguages: enabledLanguages,
+                          isCompact: isCompact,
                         ),
                       ),
 
                     // 3. Tersedia (per repo)
                     if (_selectedRepoUrl != _repoLocalImport)
-                      availableAsync.when(
-                        loading: () => const LoadingStateView(
-                          message: 'Memuat daftar ekstensi dari repository...',
-                        ),
-                        error: (err, _) => Card(
-                          child: ErrorStateView(
-                            error: err,
-                            compact: true,
-                            onRetry: () => ref
-                                .invalidate(availableRepoExtensionsProvider),
+                      ...availableAsync.when(
+                        loading: () => const [
+                          SliverPadding(
+                            padding: EdgeInsets.symmetric(horizontal: 12),
+                            sliver: SliverToBoxAdapter(
+                              child: LoadingStateView(
+                                message:
+                                    'Memuat daftar ekstensi dari repository...',
+                              ),
+                            ),
                           ),
-                        ),
-                        data: (repoResults) => _buildAvailableByRepo(
+                        ],
+                        error: (err, _) => [
+                          SliverPadding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            sliver: SliverToBoxAdapter(
+                              child: Card(
+                                child: ErrorStateView(
+                                  error: err,
+                                  compact: true,
+                                  onRetry: () => ref.invalidate(
+                                    availableRepoExtensionsProvider,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                        data: (repoResults) => _buildAvailableRepoSlivers(
                           context,
                           repoResults: repoResults,
                           installedMap: installedMap,
@@ -282,8 +336,12 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                           enabledLanguages: enabledLanguages,
                           showNsfw: showNsfw,
                           excludedIds: updateManifestIds,
+                          hasOtherMatches: filteredInstalledGroups.isNotEmpty ||
+                              updateCandidates.isNotEmpty,
                         ),
                       ),
+
+                    const SliverToBoxAdapter(child: SizedBox(height: 32)),
                   ],
                 ),
               ),
@@ -292,6 +350,79 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
         ),
       ],
     );
+  }
+
+  Map<String, int> _getMemoizedLanguageCounts({
+    required List<RepoFetchResult> repoResultsList,
+    required List<InstalledExtension> installedList,
+    required bool showNsfw,
+  }) {
+    if (identical(_langCountReposRef, repoResultsList) &&
+        identical(_langCountInstalledRef, installedList) &&
+        _langCountShowNsfw == showNsfw &&
+        _langCountSelectedRepo == _selectedRepoUrl) {
+      return _cachedLanguageCounts;
+    }
+    _langCountReposRef = repoResultsList;
+    _langCountInstalledRef = installedList;
+    _langCountShowNsfw = showNsfw;
+    _langCountSelectedRepo = _selectedRepoUrl;
+    _cachedLanguageCounts = _buildLanguageCountsForActiveScope(
+      repoResultsList: repoResultsList,
+      installedList: installedList,
+      showNsfw: showNsfw,
+    );
+    return _cachedLanguageCounts;
+  }
+
+  /// Renders a rounded card-styled section lazily using `SliverList.builder` so
+  /// searching across thousands of extensions builds only the ~8–12 visible rows.
+  List<Widget> _buildLazyCardSlivers(
+    BuildContext context, {
+    required int itemCount,
+    required Widget Function(BuildContext context, int index) itemBuilder,
+    Widget? footer,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final cardColor = Theme.of(context).cardTheme.color ?? cs.surfaceContainerLow;
+    final totalRows = itemCount + (footer != null ? 1 : 0);
+    const radius = Radius.circular(14);
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        sliver: SliverList.builder(
+          itemCount: totalRows,
+          itemBuilder: (ctx, index) {
+            final isFirst = index == 0;
+            final isLast = index == totalRows - 1;
+            final isFooter = footer != null && index == itemCount;
+            final shape = RoundedRectangleBorder(
+              borderRadius: BorderRadius.vertical(
+                top: isFirst ? radius : Radius.zero,
+                bottom: isLast ? radius : Radius.zero,
+              ),
+            );
+            return Material(
+              color: cardColor,
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (index > 0)
+                    Divider(
+                      height: 1,
+                      indent: isFooter ? 0 : 68,
+                    ),
+                  if (isFooter) footer else itemBuilder(ctx, index),
+                ],
+              ),
+            );
+          },
+        ),
+      ),
+    ];
   }
 
   List<_UpdateCandidate> _collectUpdates({
@@ -386,26 +517,26 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       child: Row(
         children: [
           Expanded(
-            child: TextField(
-              controller: _searchCtrl,
-              decoration: InputDecoration(
-                hintText: 'Cari extension...',
-                prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                suffixIcon: _search.isNotEmpty
-                    ? IconButton(
-                        tooltip: 'Hapus pencarian',
-                        icon: const Icon(Icons.clear_rounded, size: 18),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          setState(() => _search = '');
-                        },
-                      )
-                    : null,
-                isDense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _searchCtrl,
+              builder: (_, value, _) => TextField(
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  hintText: 'Cari extension...',
+                  prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                  suffixIcon: value.text.isNotEmpty
+                      ? IconButton(
+                          tooltip: 'Hapus pencarian',
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          onPressed: _clearSearch,
+                        )
+                      : null,
+                  isDense: true,
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+                ),
+                onChanged: _onSearchInputChanged,
               ),
-              onChanged: (v) => setState(() => _search = v),
             ),
           ),
           const SizedBox(width: 6),
@@ -572,25 +703,25 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           child: Row(
             children: [
               Expanded(
-                child: TextField(
-                  controller: _searchCtrl,
-                  decoration: InputDecoration(
-                    hintText:
-                        'Cari extension (Komikcast, MangaDex, Doujindesu...)',
-                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                    suffixIcon: _search.isNotEmpty
-                        ? IconButton(
-                            tooltip: 'Hapus pencarian',
-                            icon: const Icon(Icons.clear_rounded, size: 18),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              setState(() => _search = '');
-                            },
-                          )
-                        : null,
-                    isDense: true,
+                child: ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _searchCtrl,
+                  builder: (_, value, _) => TextField(
+                    controller: _searchCtrl,
+                    decoration: InputDecoration(
+                      hintText:
+                          'Cari extension (Komikcast, MangaDex, Doujindesu...)',
+                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                      suffixIcon: value.text.isNotEmpty
+                          ? IconButton(
+                              tooltip: 'Hapus pencarian',
+                              icon: const Icon(Icons.clear_rounded, size: 18),
+                              onPressed: _clearSearch,
+                            )
+                          : null,
+                      isDense: true,
+                    ),
+                    onChanged: _onSearchInputChanged,
                   ),
-                  onChanged: (v) => setState(() => _search = v),
                 ),
               ),
               const SizedBox(width: 8),
@@ -974,7 +1105,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     );
   }
 
-  Widget _buildAvailableByRepo(
+  List<Widget> _buildAvailableRepoSlivers(
     BuildContext context, {
     required List<RepoFetchResult> repoResults,
     required Map<String, InstalledExtension> installedMap,
@@ -983,19 +1114,24 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     required List<String> enabledLanguages,
     required bool showNsfw,
     required Set<String> excludedIds,
+    bool hasOtherMatches = false,
   }) {
     final activeResults = _selectedRepoUrl == _repoAll
         ? repoResults
         : repoResults.where((r) => r.repo.url == _selectedRepoUrl).toList();
 
     if (activeResults.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        child: Text('Belum ada repository terdaftar.'),
-      );
+      return const [
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          sliver: SliverToBoxAdapter(
+            child: Text('Belum ada repository terdaftar.'),
+          ),
+        ),
+      ];
     }
 
-    final sections = <Widget>[];
+    final slivers = <Widget>[];
     final singleRepoMode = _selectedRepoUrl != _repoAll;
     final hasActiveFilter =
         _search.trim().isNotEmpty || enabledLanguages.isNotEmpty;
@@ -1003,57 +1139,60 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     for (final result in activeResults) {
       if (result.error != null) {
         final errInfo = FriendlyError.describe(result.error!);
-        sections.add(
-          Padding(
-            padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              margin: EdgeInsets.zero,
-              color: Theme.of(context)
-                  .colorScheme
-                  .errorContainer
-                  .withValues(alpha: 0.4),
-              child: ListTile(
-                leading: Icon(
-                  errInfo.icon,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                title: Text(
-                  result.repo.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  '${errInfo.title}. ${errInfo.message}',
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton(
-                      tooltip: 'Lihat detail',
-                      icon: const Icon(Icons.info_outline_rounded, size: 20),
-                      onPressed: () => FriendlyError.showDetailDialog(
-                        context,
-                        title: 'Detail Error • ${result.repo.shortDisplayName}',
-                        technicalDetail: errInfo.technicalDetail,
-                      ),
-                    ),
-                    if (!result.repo.isBuiltin)
+        slivers.add(
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+            sliver: SliverToBoxAdapter(
+              child: Card(
+                margin: EdgeInsets.zero,
+                color: Theme.of(context)
+                    .colorScheme
+                    .errorContainer
+                    .withValues(alpha: 0.4),
+                child: ListTile(
+                  leading: Icon(
+                    errInfo.icon,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text(
+                    result.repo.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    '${errInfo.title}. ${errInfo.message}',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
                       IconButton(
-                        tooltip: 'Hapus Repo ini',
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        onPressed: () {
-                          if (_selectedRepoUrl == result.repo.url) {
-                            setState(() => _selectedRepoUrl = _repoAll);
-                          }
-                          ref
-                              .read(extensionReposProvider.notifier)
-                              .deleteRepo(result.repo.id);
-                        },
+                        tooltip: 'Lihat detail',
+                        icon: const Icon(Icons.info_outline_rounded, size: 20),
+                        onPressed: () => FriendlyError.showDetailDialog(
+                          context,
+                          title:
+                              'Detail Error • ${result.repo.shortDisplayName}',
+                          technicalDetail: errInfo.technicalDetail,
+                        ),
                       ),
-                  ],
+                      if (!result.repo.isBuiltin)
+                        IconButton(
+                          tooltip: 'Hapus Repo ini',
+                          icon: const Icon(Icons.delete_outline, size: 20),
+                          onPressed: () {
+                            if (_selectedRepoUrl == result.repo.url) {
+                              setState(() => _selectedRepoUrl = _repoAll);
+                            }
+                            ref
+                                .read(extensionReposProvider.notifier)
+                                .deleteRepo(result.repo.id);
+                          },
+                        ),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1097,125 +1236,132 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           ? filtered.take(effectiveLimit).toList()
           : filtered;
 
-      sections.add(
-        _sectionHeader(
-          context,
-          'Tersedia • ${result.repo.shortDisplayName} (${LanguageCatalog.formatCount(filtered.length)})',
-          icon: _repoIcon(result.repo),
-          trailing: !singleRepoMode && filtered.isNotEmpty
-              ? TextButton(
-                  style: TextButton.styleFrom(
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
-                  onPressed: () =>
-                      setState(() => _selectedRepoUrl = result.repo.url),
-                  child: const Text('Fokus'),
-                )
-              : null,
+      slivers.add(
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          sliver: SliverToBoxAdapter(
+            child: _sectionHeader(
+              context,
+              'Tersedia • ${result.repo.shortDisplayName} (${LanguageCatalog.formatCount(filtered.length)})',
+              icon: _repoIcon(result.repo),
+              trailing: !singleRepoMode && filtered.isNotEmpty
+                  ? TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: () =>
+                          setState(() => _selectedRepoUrl = result.repo.url),
+                      child: const Text('Fokus'),
+                    )
+                  : null,
+            ),
+          ),
         ),
       );
 
       if (visible.isEmpty) {
-        sections.add(
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            child: Text(
-              'Tidak ada ekstensi yang cocok dengan filter di repo ini.',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-                fontSize: 13,
+        slivers.add(
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
+            sliver: SliverToBoxAdapter(
+              child: Text(
+                'Tidak ada ekstensi yang cocok dengan filter di repo ini.',
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontSize: 13,
+                ),
               ),
             ),
           ),
         );
       } else {
-        sections.add(
-          Card(
-            margin: const EdgeInsets.only(bottom: 10),
-            child: Column(
-              children: [
-                for (var i = 0; i < visible.length; i++) ...[
-                  if (i > 0) const Divider(height: 1, indent: 68),
-                  _buildAvailableTile(
-                    context,
-                    manifest: visible[i],
-                    repoUrl: result.repo.url,
-                    installedMap: installedMap,
-                    installedByPkg: installedByPkg,
-                    repoMapByUrl: repoMapByUrl,
-                  ),
-                ],
-                if (visible.length < filtered.length) ...[
-                  const Divider(height: 1),
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: singleRepoMode
-                          ? OutlinedButton.icon(
-                              onPressed: () => setState(() {
-                                _repoVisibleLimits[result.repo.url] =
-                                    visible.length + 150;
-                              }),
-                              icon: const Icon(Icons.expand_more),
-                              label: Text(
-                                () {
-                                  final rem = filtered.length - visible.length;
-                                  return rem > 150
-                                      ? 'Muat +150 lagi (${LanguageCatalog.formatCount(rem)} tersisa)'
-                                      : 'Tampilkan semua $rem tersisa';
-                                }(),
-                              ),
-                            )
-                          : OutlinedButton.icon(
-                              onPressed: () => setState(() {
-                                _selectedRepoUrl = result.repo.url;
-                              }),
-                              icon: const Icon(Icons.open_in_new_rounded,
-                                  size: 18),
-                              label: Text(
-                                'Lihat semua ${LanguageCatalog.formatCount(filtered.length)} di ${result.repo.shortDisplayName}',
-                              ),
-                            ),
-                    ),
-                  ),
-                ],
-              ],
+        final loadMoreFooter = visible.length < filtered.length
+            ? Padding(
+                padding: const EdgeInsets.all(10),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: singleRepoMode
+                      ? OutlinedButton.icon(
+                          onPressed: () => setState(() {
+                            _repoVisibleLimits[result.repo.url] =
+                                visible.length + 150;
+                          }),
+                          icon: const Icon(Icons.expand_more),
+                          label: Text(
+                            () {
+                              final rem = filtered.length - visible.length;
+                              return rem > 150
+                                  ? 'Muat +150 lagi (${LanguageCatalog.formatCount(rem)} tersisa)'
+                                  : 'Tampilkan semua $rem tersisa';
+                            }(),
+                          ),
+                        )
+                      : OutlinedButton.icon(
+                          onPressed: () => setState(() {
+                            _selectedRepoUrl = result.repo.url;
+                          }),
+                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                          label: Text(
+                            'Lihat semua ${LanguageCatalog.formatCount(filtered.length)} di ${result.repo.shortDisplayName}',
+                          ),
+                        ),
+                ),
+              )
+            : null;
+
+        slivers.addAll(
+          _buildLazyCardSlivers(
+            context,
+            itemCount: visible.length,
+            itemBuilder: (ctx, i) => _buildAvailableTile(
+              ctx,
+              manifest: visible[i],
+              repoUrl: result.repo.url,
+              installedMap: installedMap,
+              installedByPkg: installedByPkg,
+              repoMapByUrl: repoMapByUrl,
             ),
+            footer: loadMoreFooter,
           ),
         );
       }
     }
 
-    if (sections.isEmpty) {
-      return Card(
-        margin: const EdgeInsets.only(top: 6),
-        child: EmptyStateView(
-          compact: true,
-          icon: Icons.filter_alt_off_outlined,
-          title: 'Tidak ada ekstensi yang cocok',
-          message:
-              'Coba ubah filter bahasa, aktifkan 18+, atau periksa kata kunci pencarian.',
-          action: enabledLanguages.isNotEmpty
-              ? FilledButton.tonal(
-                  onPressed: () {
-                    ref.read(settingsProvider.notifier).updateSettings(
-                          (s) =>
-                              s.copyWith(enabledExtensionLanguages: const []),
-                        );
-                  },
-                  child: const Text('Tampilkan Semua Bahasa'),
-                )
-              : null,
+    if (slivers.isEmpty) {
+      if (hasOtherMatches) return const [];
+      return [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 12),
+          sliver: SliverToBoxAdapter(
+            child: Card(
+              margin: EdgeInsets.zero,
+              child: EmptyStateView(
+                compact: true,
+                icon: Icons.filter_alt_off_outlined,
+                title: 'Tidak ada ekstensi yang cocok',
+                message:
+                    'Coba ubah filter bahasa, aktifkan 18+, atau periksa kata kunci pencarian.',
+                action: enabledLanguages.isNotEmpty
+                    ? FilledButton.tonal(
+                        onPressed: () {
+                          ref.read(settingsProvider.notifier).updateSettings(
+                                (s) => s.copyWith(
+                                  enabledExtensionLanguages: const [],
+                                ),
+                              );
+                        },
+                        child: const Text('Tampilkan Semua Bahasa'),
+                      )
+                    : null,
+              ),
+            ),
+          ),
         ),
-      );
+      ];
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: sections,
-    );
+    return slivers;
   }
 
   Widget _buildAvailableTile(

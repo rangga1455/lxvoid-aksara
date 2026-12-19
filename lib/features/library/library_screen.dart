@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/debouncer.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../models/app_settings.dart';
 import '../../models/category.dart';
@@ -24,8 +25,28 @@ class LibraryScreen extends ConsumerStatefulWidget {
 }
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+  final Debouncer _searchDebouncer = Debouncer();
   bool _searching = false;
   String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchDebouncer.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    if (value.isEmpty) {
+      _searchDebouncer.cancel();
+      if (_searchQuery.isNotEmpty) setState(() => _searchQuery = '');
+      return;
+    }
+    _searchDebouncer.run(() {
+      if (mounted && _searchQuery != value) {
+        setState(() => _searchQuery = value);
+      }
+    });
+  }
   bool _filterUnread = false;
   bool _filterDownloaded = false;
   bool _filterCompleted = false;
@@ -135,7 +156,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   border: InputBorder.none,
                   filled: false,
                 ),
-                onChanged: (v) => setState(() => _searchQuery = v),
+                onChanged: _onSearchChanged,
               )
             : const Text('Library'),
         actions: [
@@ -149,6 +170,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             tooltip: _searching ? 'Tutup pencarian' : 'Cari di Library',
             icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: () {
+              _searchDebouncer.cancel();
               setState(() {
                 _searching = !_searching;
                 if (!_searching) _searchQuery = '';

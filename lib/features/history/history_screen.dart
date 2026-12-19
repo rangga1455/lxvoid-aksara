@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/utils/debouncer.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../models/history_entry.dart';
@@ -17,8 +18,28 @@ class HistoryScreen extends ConsumerStatefulWidget {
 }
 
 class _HistoryScreenState extends ConsumerState<HistoryScreen> {
+  final Debouncer _searchDebouncer = Debouncer();
   bool _searching = false;
   String _query = '';
+
+  @override
+  void dispose() {
+    _searchDebouncer.dispose();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    if (value.isEmpty) {
+      _searchDebouncer.cancel();
+      if (_query.isNotEmpty) setState(() => _query = '');
+      return;
+    }
+    _searchDebouncer.run(() {
+      if (mounted && _query != value) {
+        setState(() => _query = value);
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +56,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   border: InputBorder.none,
                   filled: false,
                 ),
-                onChanged: (v) => setState(() => _query = v),
+                onChanged: _onQueryChanged,
               )
             : const Text('History'),
         actions: [
@@ -43,6 +64,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             tooltip: _searching ? 'Tutup pencarian' : 'Cari Riwayat',
             icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: () {
+              _searchDebouncer.cancel();
               setState(() {
                 _searching = !_searching;
                 if (!_searching) _query = '';
