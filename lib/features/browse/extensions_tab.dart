@@ -1508,6 +1508,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal memasang ${manifest.name}: ${info.title}'),
+          persist: false,
+          showCloseIcon: true,
           action: SnackBarAction(
             label: 'Lihat detail',
             onPressed: () => FriendlyError.showDetailDialog(
@@ -1791,6 +1793,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal impor extension: ${info.title}'),
+          persist: false,
+          showCloseIcon: true,
           action: SnackBarAction(
             label: 'Lihat detail',
             onPressed: () => FriendlyError.showDetailDialog(

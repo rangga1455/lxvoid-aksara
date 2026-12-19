@@ -288,6 +288,8 @@ class MoreScreen extends ConsumerWidget {
                   messenger.showSnackBar(
                     SnackBar(
                       content: Text('Gagal membuat backup: ${info.title}'),
+                      persist: false,
+                      showCloseIcon: true,
                       action: SnackBarAction(
                         label: 'Lihat detail',
                         onPressed: () => FriendlyError.showDetailDialog(
@@ -335,6 +337,8 @@ class MoreScreen extends ConsumerWidget {
                   messenger.showSnackBar(
                     SnackBar(
                       content: Text('Gagal memulihkan backup: ${info.title}'),
+                      persist: false,
+                      showCloseIcon: true,
                       action: SnackBarAction(
                         label: 'Lihat detail',
                         onPressed: () => FriendlyError.showDetailDialog(

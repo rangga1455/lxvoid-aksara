@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/constants.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/memory_manager.dart';
+import '../../core/widgets/app_snackbar.dart';
 import '../../models/app_settings.dart';
 import '../../models/enums.dart';
 import '../../providers/app_providers.dart';
@@ -433,12 +434,9 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                       .read(libraryUpdateProvider.notifier)
                       .runUpdate();
                   if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Pembaruan selesai: ${res.newChaptersFound} chapter baru ditemukan',
-                      ),
-                    ),
+                  showAppSnackBar(
+                    context,
+                    'Pembaruan selesai: ${res.newChaptersFound} chapter baru ditemukan',
                   );
                 },
         ),

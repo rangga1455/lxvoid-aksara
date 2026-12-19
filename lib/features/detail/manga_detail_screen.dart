@@ -11,6 +11,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/language_catalog.dart';
 import '../../core/utils/manga_metadata_parser.dart';
 import '../../core/utils/security_guard.dart';
+import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/universal_image.dart';
 import '../../extensions/engines/local_source.dart';
@@ -23,6 +24,7 @@ import '../../providers/app_providers.dart';
 import '../browse/source_browse_screen.dart';
 import '../library/widgets/manga_card.dart';
 import '../reader/reader_screen.dart';
+import 'manga_sources_screen.dart';
 
 enum _ChapterFilter { all, unread, downloaded, bookmarked }
 
@@ -109,6 +111,33 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     } else if (mounted) {
       setState(() => _loading = false);
     }
+  }
+
+  /// Opens the list of every active source that has this comic. When the
+  /// user migrates the Library entry there, reopen the detail page on the
+  /// new source.
+  Future<void> _openOtherSources(String originalTitle) async {
+    final altTitles = originalTitle
+        .split(RegExp(r'\s*[/;|]\s*'))
+        .map((t) => t.trim())
+        .where((t) => t.isNotEmpty)
+        .toList();
+    final migrated = await Navigator.of(context).push<Manga>(
+      MaterialPageRoute<Manga>(
+        builder: (_) => MangaSourcesScreen(
+          manga: _manga,
+          extraTitles: altTitles,
+          currentChapterCount: _chapters.isEmpty ? null : _chapters.length,
+        ),
+      ),
+    );
+    if (migrated == null || !mounted) return;
+    showAppSnackBar(context, 'Dipindahkan ke source baru.');
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (_) => MangaDetailScreen(manga: migrated),
+      ),
+    );
   }
 
   Future<void> _refreshFromSource() async {
@@ -1018,6 +1047,14 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
                         const Spacer(),
+                        if (source != null && !source.isLocal)
+                          IconButton(
+                            tooltip: 'Sumber Lain (bandingkan semua source)',
+                            icon: const Icon(Icons.travel_explore_rounded),
+                            onPressed: () => _openOtherSources(
+                              parsedMeta.originalTitle,
+                            ),
+                          ),
                         IconButton(
                           tooltip: 'Bagikan / Salin tautan',
                           icon: const Icon(Icons.share_outlined),
@@ -1205,6 +1242,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                         content: Text(
                                           'Judul ori disalin: ${parsedMeta.originalTitle}',
                                         ),
+                                        persist: false,
+                                        showCloseIcon: true,
                                         action: source != null
                                             ? SnackBarAction(
                                                 label: 'Cari',

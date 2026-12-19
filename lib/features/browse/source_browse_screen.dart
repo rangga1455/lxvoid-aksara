@@ -458,6 +458,8 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Gagal memuat filter: ${info.title}'),
+            persist: false,
+            showCloseIcon: true,
             action: SnackBarAction(
               label: 'Lihat detail',
               onPressed: () => FriendlyError.showDetailDialog(

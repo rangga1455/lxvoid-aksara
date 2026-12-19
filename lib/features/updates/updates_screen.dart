@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../models/history_entry.dart';
 import '../../providers/app_providers.dart';
@@ -38,12 +39,9 @@ class UpdatesScreen extends ConsumerWidget {
                         .read(libraryUpdateProvider.notifier)
                         .runUpdate();
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          'Pembaruan selesai: ${result.newChaptersFound} chapter baru',
-                        ),
-                      ),
+                    showAppSnackBar(
+                      context,
+                      'Pembaruan selesai: ${result.newChaptersFound} chapter baru',
                     );
                   },
           ),

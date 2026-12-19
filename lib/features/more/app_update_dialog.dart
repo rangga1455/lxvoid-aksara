@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/constants.dart';
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/app_snackbar.dart';
 import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
 import '../../services/app_update_platform_service.dart';
@@ -46,36 +47,27 @@ Future<void> checkAndPromptAppUpdate(
 
     case AppUpdateCheckStatus.upToDate:
       if (manual) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              '${AppConstants.appName} v${result.currentVersion} sudah versi terbaru.',
-            ),
-          ),
+        showAppSnackBar(
+          context,
+          '${AppConstants.appName} v${result.currentVersion} sudah versi terbaru.',
         );
       }
       return;
 
     case AppUpdateCheckStatus.noPublicReleaseYet:
       if (manual) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Belum ada rilis publik baru (terpasang v${result.currentVersion}).',
-            ),
-          ),
+        showAppSnackBar(
+          context,
+          'Belum ada rilis publik baru (terpasang v${result.currentVersion}).',
         );
       }
       return;
 
     case AppUpdateCheckStatus.error:
       if (manual) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Gagal memeriksa pembaruan. Periksa koneksi internet lalu coba lagi.',
-            ),
-          ),
+        showAppSnackBar(
+          context,
+          'Gagal memeriksa pembaruan. Periksa koneksi internet lalu coba lagi.',
         );
       }
       return;
