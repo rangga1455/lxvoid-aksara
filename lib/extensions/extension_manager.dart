@@ -12,6 +12,7 @@ import '../core/utils/language_catalog.dart';
 import '../core/utils/security_guard.dart';
 import '../models/extension_models.dart';
 import '../services/http_service.dart';
+import '../services/native_mihon_bridge_service.dart';
 import '../services/suwayomi_bridge_service.dart';
 
 class RepoFetchResult {
@@ -31,13 +32,27 @@ class ExtensionManager {
     AppDatabase? db,
     Dio? dio,
     SuwayomiBridgeService? suwayomi,
+    NativeMihonBridgeService? nativeMihon,
   })  : _db = db ?? AppDatabase.instance,
         _dio = dio ?? HttpService.instance.dio,
-        _suwayomi = suwayomi ?? SuwayomiBridgeService.instance;
+        _suwayomi = suwayomi ?? SuwayomiBridgeService.instance,
+        _nativeMihon = nativeMihon ?? NativeMihonBridgeService.instance;
 
   final AppDatabase _db;
   final Dio _dio;
   final SuwayomiBridgeService _suwayomi;
+  final NativeMihonBridgeService _nativeMihon;
+
+  /// On Android, runs Mihon `.apk` extensions directly on-device via the native
+  /// Kotlin loader whenever the user has NOT pointed Suwayomi to an external
+  /// remote server (i.e. default localhost URL).
+  bool get _useNativeAndroidMihon {
+    if (!_nativeMihon.isSupported) return false;
+    final url = _suwayomi.serverUrl.trim().toLowerCase();
+    return url.isEmpty ||
+        url.contains('127.0.0.1') ||
+        url.contains('localhost');
+  }
 
   static const int _maxExtensionPackageBytes = 50 * 1024 * 1024; // 50 MB
 
@@ -348,77 +363,89 @@ class ExtensionManager {
     // Fallback to Suwayomi-Server ONLY for .pb repos that did not publish a sibling index.json
     final fallbackByUrl = <String, RepoFetchResult>{};
     if (suwayomiFallbackRepos.isNotEmpty) {
-      final mihonStoreNames = <String, String?>{};
-      final mihonErrors = <String, String>{};
-
-      for (final repo in suwayomiFallbackRepos) {
-        try {
-          mihonStoreNames[repo.url] = await _suwayomi.addExtensionStore(repo.url);
-        } catch (e) {
-          mihonErrors[repo.url] = e.toString().replaceFirst('Exception: ', '');
-        }
-      }
-
-      List<SuwayomiExtensionInfo>? suwayomiExtsCache;
-      if (mihonErrors.length < suwayomiFallbackRepos.length) {
-        try {
-          suwayomiExtsCache = await _suwayomi.fetchExtensions();
-        } catch (e) {
-          final msg = e.toString().replaceFirst('Exception: ', '');
-          for (final r in suwayomiFallbackRepos) {
-            mihonErrors.putIfAbsent(r.url, () => msg);
-          }
-        }
-      }
-
-      for (final repo in suwayomiFallbackRepos) {
-        if (mihonErrors.containsKey(repo.url)) {
+      if (_useNativeAndroidMihon) {
+        for (final repo in suwayomiFallbackRepos) {
           fallbackByUrl[repo.url] = RepoFetchResult(
             repo: repo,
             extensions: const [],
-            error: mihonErrors[repo.url],
+            error:
+                'Repo ini hanya menyediakan index.pb biner tanpa file index.json pendamping. '
+                'Gunakan URL index.min.json atau repo Mihon v2 dengan index.json.',
           );
-          continue;
+        }
+      } else {
+        final mihonStoreNames = <String, String?>{};
+        final mihonErrors = <String, String>{};
+
+        for (final repo in suwayomiFallbackRepos) {
+          try {
+            mihonStoreNames[repo.url] = await _suwayomi.addExtensionStore(repo.url);
+          } catch (e) {
+            mihonErrors[repo.url] = e.toString().replaceFirst('Exception: ', '');
+          }
         }
 
-        final storeName = mihonStoreNames[repo.url] ?? _inferRepoName(repo);
-        final allExts = suwayomiExtsCache ?? const <SuwayomiExtensionInfo>[];
-        final matching = allExts
-            .where((e) => _matchesSuwayomiStore(e.storeIndexUrl, repo.url))
-            .toList();
-        final sourceList =
-            matching.isNotEmpty || suwayomiFallbackRepos.length > 1
-                ? matching
-                : allExts;
-        final scopeKey = _repoScopeKey(repo.url);
+        List<SuwayomiExtensionInfo>? suwayomiExtsCache;
+        if (mihonErrors.length < suwayomiFallbackRepos.length) {
+          try {
+            suwayomiExtsCache = await _suwayomi.fetchExtensions();
+          } catch (e) {
+            final msg = e.toString().replaceFirst('Exception: ', '');
+            for (final r in suwayomiFallbackRepos) {
+              mihonErrors.putIfAbsent(r.url, () => msg);
+            }
+          }
+        }
 
-        final manifests = sourceList
-            .map(
-              (ext) => ExtensionManifest(
-                id: 'suwayomi.pkg.$scopeKey.${ext.pkgName}',
-                name: ext.name,
-                version: ext.versionName,
-                lang: ext.lang,
-                engine: 'suwayomi_pkg',
-                baseUrl: _suwayomi.serverUrl,
-                iconUrl: ext.iconUrl,
-                nsfw: ext.isNsfw,
-                description: 'Mihon Extension (${ext.pkgName})',
-                config: {
-                  'pkgName': ext.pkgName,
-                  'storeIndexUrl': ext.storeIndexUrl,
-                },
-                repoUrl: repo.url,
-              ),
-            )
-            .toList();
+        for (final repo in suwayomiFallbackRepos) {
+          if (mihonErrors.containsKey(repo.url)) {
+            fallbackByUrl[repo.url] = RepoFetchResult(
+              repo: repo,
+              extensions: const [],
+              error: mihonErrors[repo.url],
+            );
+            continue;
+          }
 
-        final resolvedName = _pickBetterRepoName(repo, storeName);
-        await _db.markRepoFetched(repo.url, name: resolvedName);
-        fallbackByUrl[repo.url] = RepoFetchResult(
-          repo: repo.copyWith(name: resolvedName),
-          extensions: manifests,
-        );
+          final storeName = mihonStoreNames[repo.url] ?? _inferRepoName(repo);
+          final allExts = suwayomiExtsCache ?? const <SuwayomiExtensionInfo>[];
+          final matching = allExts
+              .where((e) => _matchesSuwayomiStore(e.storeIndexUrl, repo.url))
+              .toList();
+          final sourceList =
+              matching.isNotEmpty || suwayomiFallbackRepos.length > 1
+                  ? matching
+                  : allExts;
+          final scopeKey = _repoScopeKey(repo.url);
+
+          final manifests = sourceList
+              .map(
+                (ext) => ExtensionManifest(
+                  id: 'suwayomi.pkg.$scopeKey.${ext.pkgName}',
+                  name: ext.name,
+                  version: ext.versionName,
+                  lang: ext.lang,
+                  engine: 'suwayomi_pkg',
+                  baseUrl: _suwayomi.serverUrl,
+                  iconUrl: ext.iconUrl,
+                  nsfw: ext.isNsfw,
+                  description: 'Mihon Extension (${ext.pkgName})',
+                  config: {
+                    'pkgName': ext.pkgName,
+                    'storeIndexUrl': ext.storeIndexUrl,
+                  },
+                  repoUrl: repo.url,
+                ),
+              )
+              .toList();
+
+          final resolvedName = _pickBetterRepoName(repo, storeName);
+          await _db.markRepoFetched(repo.url, name: resolvedName);
+          fallbackByUrl[repo.url] = RepoFetchResult(
+            repo: repo.copyWith(name: resolvedName),
+            extensions: manifests,
+          );
+        }
       }
     }
 
@@ -765,11 +792,16 @@ class ExtensionManager {
   }
 
   Future<void> installExtension(ExtensionManifest manifest) async {
-    // 1. Mihon / Suwayomi package install
+    // 1. Mihon package install (Native Android PathClassLoader OR Windows/LAN Suwayomi)
     if (manifest.engine.toLowerCase() == 'suwayomi_pkg') {
       final pkgName = (manifest.config['pkgName'] ?? '').toString().trim();
       if (pkgName.isEmpty) {
         throw Exception('Package name ekstensi tidak valid');
+      }
+
+      if (_useNativeAndroidMihon) {
+        await _installMihonNativeAndroid(manifest, pkgName);
+        return;
       }
 
       final jarUrl = (manifest.config['jarUrl'] ?? '').toString().trim();
@@ -981,21 +1013,136 @@ class ExtensionManager {
     );
   }
 
+  Future<void> _installMihonNativeAndroid(
+    ExtensionManifest manifest,
+    String pkgName,
+  ) async {
+    var apkUrl = (manifest.config['apkUrl'] ?? '').toString().trim();
+    if (apkUrl.isEmpty) {
+      final jarUrl = (manifest.config['jarUrl'] ?? '').toString().trim();
+      if (jarUrl.toLowerCase().endsWith('.jar')) {
+        apkUrl = '${jarUrl.substring(0, jarUrl.length - 4)}.apk';
+      }
+    }
+    if (apkUrl.isEmpty) {
+      throw Exception(
+        'URL file APK Android tidak tersedia untuk ${manifest.name} di repo ini.',
+      );
+    }
+
+    final uri = SecurityGuard.validateExternalExtensionUrl(apkUrl);
+    final resp = await _dio.get<List<int>>(
+      uri.toString(),
+      options: Options(
+        responseType: ResponseType.bytes,
+        receiveTimeout: const Duration(seconds: 60),
+      ),
+    );
+    final bytes = resp.data;
+    if (bytes == null || bytes.isEmpty) {
+      throw Exception('File APK ekstensi kosong dari $apkUrl');
+    }
+    if (bytes.length > _maxExtensionPackageBytes) {
+      throw Exception('Ukuran file APK ekstensi melebihi batas 50 MB');
+    }
+
+    final loadedSources = await _nativeMihon.installExtensionApk(
+      pkgName: pkgName,
+      apkBytes: Uint8List.fromList(bytes),
+    );
+    if (loadedSources.isEmpty) {
+      throw Exception(
+        'Ekstensi ${manifest.name} terpasang, namun tidak ditemukan source yang aktif.',
+      );
+    }
+
+    final existingInstalled = await _db.getInstalledExtensions();
+    for (final prev in existingInstalled) {
+      if ((prev.engine == 'native_mihon' ||
+              prev.engine == 'suwayomi_source') &&
+          prev.manifest.config['pkgName'] == pkgName) {
+        await _db.uninstallExtension(prev.id);
+      }
+    }
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final settings = await _db.loadSettings();
+    final preferredLangs = settings.enabledExtensionLanguages;
+
+    final enabledFlags = <bool>[];
+    if (loadedSources.length > 5) {
+      for (final src in loadedSources) {
+        final match = preferredLangs.isNotEmpty
+            ? LanguageCatalog.matches(src.lang, preferredLangs)
+            : const {'all', 'id', 'en'}
+                .contains(LanguageCatalog.normalize(src.lang));
+        enabledFlags.add(match);
+      }
+      if (!enabledFlags.any((e) => e)) {
+        enabledFlags[0] = true;
+      }
+    } else {
+      for (var i = 0; i < loadedSources.length; i++) {
+        enabledFlags.add(true);
+      }
+    }
+
+    for (var i = 0; i < loadedSources.length; i++) {
+      final src = loadedSources[i];
+      final sourceManifest = ExtensionManifest(
+        id: 'mihon.src.${src.id}',
+        name: loadedSources.length > 1
+            ? '${src.name} (${src.lang.toUpperCase()})'
+            : src.name,
+        version: manifest.version.isNotEmpty ? manifest.version : src.version,
+        lang: src.lang,
+        engine: 'native_mihon',
+        baseUrl: src.baseUrl,
+        iconUrl: manifest.iconUrl,
+        nsfw: src.isNsfw || manifest.nsfw,
+        description: 'Mihon Native Android ($pkgName)',
+        config: {
+          'nativeSourceId': src.id,
+          'pkgName': pkgName,
+          'pkgDisplayName': manifest.name,
+          'supportsLatest': src.supportsLatest,
+          'isConfigurable': src.isConfigurable,
+        },
+        repoUrl: manifest.repoUrl,
+      );
+      await _db.upsertInstalledExtension(
+        InstalledExtension(
+          manifest: sourceManifest,
+          isEnabled: enabledFlags[i],
+          installedAt: now,
+          repoUrl: manifest.repoUrl,
+        ),
+      );
+    }
+  }
+
   Future<void> uninstallExtension(String id) async {
     final all = await _db.getInstalledExtensions();
     final target = all.where((e) => e.id == id).firstOrNull;
-    if (target != null && target.engine == 'suwayomi_source') {
+    if (target != null &&
+        (target.engine == 'suwayomi_source' ||
+            target.engine == 'native_mihon')) {
       final pkgName = (target.manifest.config['pkgName'] ?? '').toString();
       if (pkgName.isNotEmpty) {
         final samePkg = all
             .where((e) =>
-                e.engine == 'suwayomi_source' &&
+                (e.engine == 'suwayomi_source' ||
+                    e.engine == 'native_mihon') &&
                 e.manifest.config['pkgName'] == pkgName)
             .toList();
         for (final ext in samePkg) {
           await _db.uninstallExtension(ext.id);
         }
-        await _suwayomi.uninstallExtension(pkgName);
+        if (target.engine == 'native_mihon') {
+          await _nativeMihon.uninstallExtension(pkgName);
+        } else {
+          await _suwayomi.uninstallExtension(pkgName);
+        }
         return;
       }
     }
@@ -1020,7 +1167,9 @@ class ExtensionManager {
     final repos = await _db.getExtensionRepos();
     final target = repos.where((r) => r.id == repoId).firstOrNull;
     await _db.deleteExtensionRepo(repoId);
-    if (target != null && isMihonRepoUrl(target.url)) {
+    if (target != null &&
+        isMihonRepoUrl(target.url) &&
+        !_useNativeAndroidMihon) {
       await _suwayomi.removeExtensionStore(target.url);
     }
   }

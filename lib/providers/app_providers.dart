@@ -16,6 +16,7 @@ import '../services/doh_service.dart';
 import '../services/download_service.dart';
 import '../services/http_service.dart';
 import '../services/library_update_service.dart';
+import '../services/native_mihon_bridge_service.dart';
 import '../services/platform_security_service.dart';
 import '../services/suwayomi_bridge_service.dart';
 
@@ -81,6 +82,12 @@ class SettingsNotifier extends AsyncNotifier<AppSettings> {
     Formatters.activeDateFormat = settings.dateFormatOption;
     HttpService.instance.setUserAgent(settings.customUserAgent);
     SuwayomiBridgeService.instance.setServerUrl(settings.suwayomiServerUrl);
+    NativeMihonBridgeService.instance
+        .syncNetworkConfig(
+          dohProvider: settings.dohProvider,
+          customUserAgent: settings.customUserAgent,
+        )
+        .ignore();
     PlatformSecurityService.setSecureScreen(settings.secureScreen).ignore();
   }
 }

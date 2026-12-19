@@ -2,11 +2,14 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/debouncer.dart';
 import '../../core/utils/language_catalog.dart';
 import '../../core/widgets/empty_state.dart';
+import '../../extensions/engines/native_mihon_source.dart';
 import '../../extensions/engines/suwayomi_source.dart';
 import '../../extensions/manga_source.dart';
 import '../../providers/app_providers.dart';
+import '../../services/native_mihon_bridge_service.dart';
 import 'extensions_tab.dart';
 import 'global_search_screen.dart';
 import 'migrate_tab.dart';
@@ -117,14 +120,29 @@ class _SourcesTab extends ConsumerStatefulWidget {
 
 class _SourcesTabState extends ConsumerState<_SourcesTab> {
   final TextEditingController _searchCtrl = TextEditingController();
+  final Debouncer _searchDebouncer = Debouncer();
   final Map<String, String> _selectedSourceIdByGroup = {};
   String _search = '';
   bool _showHiddenLanguages = false;
 
   @override
   void dispose() {
+    _searchDebouncer.dispose();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    if (value.isEmpty) {
+      _searchDebouncer.cancel();
+      if (_search.isNotEmpty) setState(() => _search = '');
+      return;
+    }
+    _searchDebouncer.run(() {
+      if (mounted && _search != value) {
+        setState(() => _search = value);
+      }
+    });
   }
 
   List<_SourcePackageGroup> _groupOnlineSources(List<MangaSource> list) {
@@ -227,24 +245,30 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 28),
               children: [
                 if (allOnlineGroups.length > 3 || _search.isNotEmpty) ...[
-                  TextField(
-                    controller: _searchCtrl,
-                    decoration: InputDecoration(
-                      hintText: 'Cari source terpasang...',
-                      prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                      suffixIcon: _search.isNotEmpty
-                          ? IconButton(
-                              tooltip: 'Hapus',
-                              icon: const Icon(Icons.clear_rounded, size: 18),
-                              onPressed: () {
-                                _searchCtrl.clear();
-                                setState(() => _search = '');
-                              },
-                            )
-                          : null,
-                      isDense: true,
+                  ValueListenableBuilder<TextEditingValue>(
+                    valueListenable: _searchCtrl,
+                    builder: (_, value, _) => TextField(
+                      controller: _searchCtrl,
+                      decoration: InputDecoration(
+                        hintText: 'Cari source terpasang...',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                        suffixIcon: value.text.isNotEmpty
+                            ? IconButton(
+                                tooltip: 'Hapus',
+                                icon: const Icon(Icons.clear_rounded, size: 18),
+                                onPressed: () {
+                                  _searchDebouncer.cancel();
+                                  _searchCtrl.clear();
+                                  if (_search.isNotEmpty) {
+                                    setState(() => _search = '');
+                                  }
+                                },
+                              )
+                            : null,
+                        isDense: true,
+                      ),
+                      onChanged: _onSearchChanged,
                     ),
-                    onChanged: (v) => setState(() => _search = v),
                   ),
                   const SizedBox(height: 12),
                 ],
@@ -447,13 +471,29 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
   }
 
   void _openSourceSettings(MangaSource source) {
-    if (source is! SuwayomiSource || source.suwayomiSourceId.isEmpty) return;
-    showSourcePreferencesSheet(
-      context,
-      sourceId: source.suwayomiSourceId,
-      sourceName:
-          '${source.name} • ${LanguageCatalog.displayName(source.lang)}',
-    );
+    if (source is SuwayomiSource && source.suwayomiSourceId.isNotEmpty) {
+      showSourcePreferencesSheet(
+        context,
+        sourceId: source.suwayomiSourceId,
+        sourceName:
+            '${source.name} • ${LanguageCatalog.displayName(source.lang)}',
+      );
+      return;
+    }
+    if (source is NativeMihonSource &&
+        source.isConfigurable &&
+        source.nativeSourceId.isNotEmpty) {
+      showSourcePreferencesSheet(
+        context,
+        sourceId: source.nativeSourceId,
+        sourceName:
+            '${source.name} • ${LanguageCatalog.displayName(source.lang)}',
+        fetchPreferences:
+            NativeMihonBridgeService.instance.fetchSourcePreferences,
+        updatePreference:
+            NativeMihonBridgeService.instance.updateSourcePreference,
+      );
+    }
   }
 
   Widget _buildGroupTile(
@@ -774,7 +814,7 @@ Widget _buildSourceOverflowMenu(
           ],
         ),
       ),
-      if (source is SuwayomiSource)
+      if (_supportsSourceSettings(source))
         const PopupMenuItem<_SourceOverflowAction>(
           value: _SourceOverflowAction.settings,
           child: Row(
@@ -854,7 +894,7 @@ void _showSourceActionsSheet(
               onTogglePin();
             },
           ),
-          if (source is SuwayomiSource)
+          if (_supportsSourceSettings(source))
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               leading: const Icon(Icons.settings_outlined),
@@ -881,7 +921,11 @@ void _showSourceActionsSheet(
   );
 }
 
-/// Pin/unpin + (Suwayomi only) per-extension settings buttons.
+bool _supportsSourceSettings(MangaSource source) =>
+    source is SuwayomiSource ||
+    (source is NativeMihonSource && source.isConfigurable);
+
+/// Pin/unpin + (Suwayomi / Native Mihon) per-extension settings buttons.
 List<Widget> _sourceActionButtons(
   BuildContext context, {
   required MangaSource source,
@@ -891,7 +935,7 @@ List<Widget> _sourceActionButtons(
 }) {
   final cs = Theme.of(context).colorScheme;
   return [
-    if (source is SuwayomiSource)
+    if (_supportsSourceSettings(source))
       IconButton(
         tooltip: 'Pengaturan Source',
         visualDensity: VisualDensity.compact,

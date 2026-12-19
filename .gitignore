@@ -49,3 +49,9 @@ app.*.map.json
 
 # Lxvoid Aksara: runtime Suwayomi (jar besar + data) tidak di-versioning
 /engine/
+
+# Android release signing credentials (NEVER commit)
+/android/key.properties
+/android/keystore/
+*.jks
+*.keystore

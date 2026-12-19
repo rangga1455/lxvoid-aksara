@@ -10,6 +10,7 @@ import 'core/utils/formatters.dart';
 import 'core/utils/memory_manager.dart';
 import 'services/doh_service.dart';
 import 'services/http_service.dart';
+import 'services/native_mihon_bridge_service.dart';
 import 'services/suwayomi_bridge_service.dart';
 
 Future<void> main() async {
@@ -30,6 +31,10 @@ Future<void> main() async {
   HttpService.instance.setUserAgent(savedSettings.customUserAgent);
   SuwayomiBridgeService.instance.setServerUrl(savedSettings.suwayomiServerUrl);
   SuwayomiBridgeService.instance.syncDohSettings().ignore();
+  await NativeMihonBridgeService.instance.initialize(
+    dohProvider: savedSettings.dohProvider,
+    customUserAgent: savedSettings.customUserAgent,
+  );
 
   runApp(
     const ProviderScope(

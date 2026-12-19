@@ -1,7 +1,8 @@
-package com.komiflow.komiflow
+package com.lxvoid.aksara
 
 import android.view.KeyEvent
 import android.view.WindowManager
+import com.lxvoid.aksara.mihon.NativeMihonBridge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,6 +14,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private var readerChannel: MethodChannel? = null
+    private var mihonChannel: MethodChannel? = null
 
     /** True only while the reader is open AND the user enabled volume-key paging. */
     @Volatile
@@ -22,7 +24,7 @@ class MainActivity : FlutterActivity() {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            SECURITY_CHANNEL
+            SECURITY_CHANNEL,
         ).setMethodCallHandler { call, result ->
             when (call.method) {
                 "setSecureScreen" -> {
@@ -42,7 +44,7 @@ class MainActivity : FlutterActivity() {
 
         readerChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
-            READER_CHANNEL
+            READER_CHANNEL,
         ).also { channel ->
             channel.setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -54,11 +56,20 @@ class MainActivity : FlutterActivity() {
                 }
             }
         }
+
+        mihonChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NativeMihonBridge.CHANNEL_NAME,
+        ).also { channel ->
+            channel.setMethodCallHandler(NativeMihonBridge(application))
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         readerChannel?.setMethodCallHandler(null)
         readerChannel = null
+        mihonChannel?.setMethodCallHandler(null)
+        mihonChannel = null
         volumeKeyNavigation = false
         super.cleanUpFlutterEngine(flutterEngine)
     }

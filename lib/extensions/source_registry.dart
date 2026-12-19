@@ -5,6 +5,7 @@ import 'engines/json_api_source.dart';
 import 'engines/local_source.dart';
 import 'engines/mangadex_source.dart';
 import 'engines/mangayomi_js_source.dart';
+import 'engines/native_mihon_source.dart';
 import 'engines/suwayomi_source.dart';
 import 'manga_source.dart';
 
@@ -45,6 +46,8 @@ class SourceRegistry {
         return MangayomiJsSource(manifest);
       case 'suwayomi_source':
         return SuwayomiSource(manifest);
+      case 'native_mihon':
+        return NativeMihonSource(manifest);
       case 'html_css':
         return HtmlCssSource(manifest);
       case 'json_api':

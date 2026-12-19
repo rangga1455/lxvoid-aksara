@@ -12,12 +12,14 @@ import 'package:path_provider/path_provider.dart';
 import '../core/database/app_database.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/security_guard.dart';
+import '../extensions/engines/native_mihon_source.dart';
 import '../extensions/engines/suwayomi_source.dart';
 import '../extensions/manga_source.dart';
 import '../models/chapter.dart';
 import '../models/download_task.dart';
 import '../models/manga.dart';
 import 'http_service.dart';
+import 'native_mihon_bridge_service.dart';
 import 'suwayomi_bridge_service.dart';
 
 class DownloadQueueState {
@@ -288,7 +290,9 @@ class DownloadService {
 
       final allowOrigin = source is SuwayomiSource
           ? SuwayomiBridgeService.instance.serverUrl
-          : null;
+          : source is NativeMihonSource
+              ? NativeMihonBridgeService.instance.proxyOrigin
+              : null;
 
       var downloadedCount = 0;
       for (var i = 0; i < pages.length; i++) {
@@ -318,17 +322,19 @@ class DownloadService {
           final outPath = p.join(targetDir.path, fileName);
           await srcFile.copy(outPath);
         } else if (imageUrl != null && imageUrl.isNotEmpty) {
+          final normalizedImageUrl =
+              NativeMihonBridgeService.instance.normalizeProxyUrl(imageUrl);
           SecurityGuard.validateExternalExtensionUrl(
-            imageUrl,
+            normalizedImageUrl,
             allowExactOrigin: allowOrigin,
           );
 
-          final ext = _guessImageExtension(imageUrl);
+          final ext = _guessImageExtension(normalizedImageUrl);
           final fileName = '${(i + 1).toString().padLeft(4, '0')}$ext';
           final outPath = p.join(targetDir.path, fileName);
 
           await _dio.download(
-            imageUrl,
+            normalizedImageUrl,
             outPath,
             cancelToken: cancelToken,
             options: Options(headers: page.headers),

@@ -8,6 +8,8 @@ import 'package:flutter_avif/flutter_avif.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../services/native_mihon_bridge_service.dart';
+
 /// Detects ISO-BMFF AVIF / AVIS files by checking for the `ftyp` box and
 /// `avif` or `avis` brand inside the first 64 header bytes.
 /// Handles both `ftypavif`/`ftypavis` major brands and `ftypmif1` files that
@@ -137,25 +139,37 @@ class UniversalImage extends StatelessWidget {
   static const int _maxKnownAvifUrls = 800;
   static final Set<String> _knownAvifUrls = <String>{};
 
-  static bool isKnownAvifUrl(String url) => _knownAvifUrls.contains(url);
+  static String _resolveUrl(String url) =>
+      NativeMihonBridgeService.instance.normalizeProxyUrl(url);
+
+  static String? _resolveCacheKey(String url) =>
+      NativeMihonBridgeService.instance.stableCacheKeyForProxyUrl(url);
+
+  static String _avifTrackingKey(String url) => _resolveCacheKey(url) ?? url;
+
+  static bool isKnownAvifUrl(String url) =>
+      _knownAvifUrls.contains(_avifTrackingKey(url));
 
   static void markKnownAvifUrl(String url) {
+    final key = _avifTrackingKey(url);
     if (_knownAvifUrls.length >= _maxKnownAvifUrls &&
         _knownAvifUrls.isNotEmpty) {
       _knownAvifUrls.remove(_knownAvifUrls.first);
     }
-    _knownAvifUrls.add(url);
+    _knownAvifUrls.add(key);
   }
 
   /// Evicts both Flutter's memory image cache and `DefaultCacheManager` disk entry
   /// (plus AVIF hint) so a manual Retry genuinely re-fetches the image.
   static Future<void> evictCache(String url) async {
-    _knownAvifUrls.remove(url);
+    final resolved = _resolveUrl(url);
+    final cacheKey = _resolveCacheKey(resolved);
+    _knownAvifUrls.remove(_avifTrackingKey(resolved));
     try {
-      await CachedNetworkImage.evictFromCache(url);
+      await CachedNetworkImage.evictFromCache(resolved, cacheKey: cacheKey);
     } catch (_) {}
     try {
-      await DefaultCacheManager().removeFile(url);
+      await DefaultCacheManager().removeFile(cacheKey ?? resolved);
     } catch (_) {}
   }
 
@@ -169,10 +183,13 @@ class UniversalImage extends StatelessWidget {
     int? decodeWidth,
   }) async {
     if (url.isEmpty) return;
-    if (_looksLikeAvifUrl(url) || _knownAvifUrls.contains(url)) {
+    final resolved = _resolveUrl(url);
+    final cacheKey = _resolveCacheKey(resolved);
+    if (_looksLikeAvifUrl(resolved) || isKnownAvifUrl(resolved)) {
       try {
         await DefaultCacheManager().downloadFile(
-          url,
+          resolved,
+          key: cacheKey,
           authHeaders: headers.isEmpty ? null : headers,
         );
       } catch (_) {}
@@ -180,7 +197,8 @@ class UniversalImage extends StatelessWidget {
     }
 
     final baseProvider = CachedNetworkImageProvider(
-      url,
+      resolved,
+      cacheKey: cacheKey,
       headers: headers.isEmpty ? null : headers,
     );
     final sizedProvider = ResizeImage.resizeIfNeeded(
@@ -194,11 +212,12 @@ class UniversalImage extends StatelessWidget {
       // If Skia failed because the downloaded file is actually AVIF, tag it
       // so rendering immediately uses libavif with zero extra delay.
       try {
-        final cached = await DefaultCacheManager().getFileFromCache(url);
+        final cached =
+            await DefaultCacheManager().getFileFromCache(cacheKey ?? resolved);
         if (cached != null) {
           final head = await _readHeaderBytes(cached.file);
           if (isAvifBytes(head)) {
-            markKnownAvifUrl(url);
+            markKnownAvifUrl(resolved);
           }
         }
       } catch (_) {}
@@ -276,13 +295,16 @@ class UniversalImage extends StatelessWidget {
     );
   }
 
-  Widget _buildNetwork(BuildContext context, String url) {
-    if (_knownAvifUrls.contains(url) || _looksLikeAvifUrl(url)) {
-      return _buildCachedAvifNetwork(url);
+  Widget _buildNetwork(BuildContext context, String rawUrl) {
+    final url = _resolveUrl(rawUrl);
+    final cacheKey = _resolveCacheKey(url);
+    if (isKnownAvifUrl(url) || _looksLikeAvifUrl(url)) {
+      return _buildCachedAvifNetwork(url, cacheKey: cacheKey);
     }
 
     return CachedNetworkImage(
       imageUrl: url,
+      cacheKey: cacheKey,
       httpHeaders: headers.isEmpty ? null : headers,
       width: width,
       height: height,
@@ -297,6 +319,7 @@ class UniversalImage extends StatelessWidget {
           : null,
       errorWidget: (ctx, failedUrl, _) => _AvifNetworkCacheFallback(
         url: failedUrl,
+        cacheKey: cacheKey,
         headers: headers,
         fit: fit,
         width: width,
@@ -308,10 +331,11 @@ class UniversalImage extends StatelessWidget {
     );
   }
 
-  Widget _buildCachedAvifNetwork(String url) {
+  Widget _buildCachedAvifNetwork(String url, {String? cacheKey}) {
     return AvifImage(
       image: _SafeCachedNetworkAvifProvider(
         url,
+        cacheKey: cacheKey,
         headers: headers.isEmpty ? null : headers,
       ),
       width: width,
@@ -340,6 +364,7 @@ class UniversalImage extends StatelessWidget {
 class _AvifNetworkCacheFallback extends StatefulWidget {
   const _AvifNetworkCacheFallback({
     required this.url,
+    this.cacheKey,
     required this.headers,
     required this.fit,
     this.width,
@@ -350,6 +375,7 @@ class _AvifNetworkCacheFallback extends StatefulWidget {
   });
 
   final String url;
+  final String? cacheKey;
   final Map<String, String> headers;
   final BoxFit fit;
   final double? width;
@@ -386,7 +412,8 @@ class _AvifNetworkCacheFallbackState extends State<_AvifNetworkCacheFallback> {
 
   Future<void> _probeCachedFile() async {
     try {
-      final info = await DefaultCacheManager().getFileFromCache(widget.url);
+      final info = await DefaultCacheManager()
+          .getFileFromCache(widget.cacheKey ?? widget.url);
       if (info != null && await info.file.exists()) {
         final head = await _readHeaderBytes(info.file);
         if (isAvifBytes(head)) {
@@ -595,9 +622,14 @@ class _SafeBytesAvifImageProvider
 
 class _SafeCachedNetworkAvifProvider
     extends ImageProvider<_SafeCachedNetworkAvifProvider> {
-  const _SafeCachedNetworkAvifProvider(this.url, {this.headers});
+  const _SafeCachedNetworkAvifProvider(
+    this.url, {
+    this.cacheKey,
+    this.headers,
+  });
 
   final String url;
+  final String? cacheKey;
   final Map<String, String>? headers;
 
   @override
@@ -631,6 +663,7 @@ class _SafeCachedNetworkAvifProvider
     try {
       final stream = DefaultCacheManager().getFileStream(
         url,
+        key: cacheKey,
         headers: headers,
         withProgress: true,
       );

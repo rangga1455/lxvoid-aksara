@@ -1,0 +1,259 @@
+package com.lxvoid.aksara.mihon
+
+import android.util.Log
+import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.source.model.Page
+import eu.kanade.tachiyomi.source.online.HttpSource
+import kotlinx.coroutines.runBlocking
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.net.URLDecoder
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Loopback-only (`127.0.0.1`) token-authenticated HTTP image proxy that routes
+ * manga covers and chapter pages through each Mihon `HttpSource`'s own
+ * `OkHttpClient` (preserving custom headers, cookies, DoH, Brotli/Zstd, and
+ * image-descrambling interceptors) so Flutter's `UniversalImage` / `libavif`
+ * and `DownloadService` work identically to Windows Suwayomi.
+ */
+object NativeImageProxyServer {
+    private const val TAG = "NativeImageProxy"
+    private const val MAX_REQUEST_LINE_BYTES = 16 * 1024
+
+    private val started = AtomicBoolean(false)
+    private val token: String = ByteArray(24).also { SecureRandom().nextBytes(it) }
+        .joinToString("") { "%02x".format(it) }
+
+    @Volatile
+    private var serverSocket: ServerSocket? = null
+
+    @Volatile
+    private var port: Int = 0
+
+    private val workerPool = Executors.newFixedThreadPool(8)
+
+    @Synchronized
+    fun ensureStarted(): String {
+        if (!started.get()) {
+            val ipv4Loopback = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
+            val socket = ServerSocket(0, 64, ipv4Loopback)
+            serverSocket = socket
+            port = socket.localPort
+            started.set(true)
+            Thread({ acceptLoop(socket) }, "LxvoidMihonImgProxy").apply {
+                isDaemon = true
+                start()
+            }
+            Log.i(TAG, "Loopback image proxy listening on 127.0.0.1:$port")
+        }
+        return baseUrl()
+    }
+
+    fun origin(): String = "http://127.0.0.1:$port"
+
+    fun baseUrl(): String = "http://127.0.0.1:$port/mihon-proxy/$token"
+
+    private fun acceptLoop(server: ServerSocket) {
+        while (!server.isClosed) {
+            try {
+                val client = server.accept()
+                client.soTimeout = 30_000
+                workerPool.execute { handleClient(client) }
+            } catch (_: Throwable) {
+                if (server.isClosed) break
+            }
+        }
+    }
+
+    private fun handleClient(socket: Socket) {
+        socket.use { sock ->
+            try {
+                val input = BufferedInputStream(sock.getInputStream())
+                val output = BufferedOutputStream(sock.getOutputStream())
+
+                val requestLine = readLineAscii(input) ?: return
+                // Drain remaining request headers
+                while (true) {
+                    val hdr = readLineAscii(input) ?: break
+                    if (hdr.isEmpty()) break
+                }
+
+                val parts = requestLine.split(" ")
+                if (parts.size < 2) {
+                    writeSimpleError(output, 400, "Bad Request")
+                    return
+                }
+                val method = parts[0].uppercase()
+                if (method != "GET" && method != "HEAD") {
+                    writeSimpleError(output, 405, "Method Not Allowed")
+                    return
+                }
+
+                val rawTarget = parts[1]
+                val qIdx = rawTarget.indexOf('?')
+                val path = if (qIdx >= 0) rawTarget.substring(0, qIdx) else rawTarget
+                val queryStr = if (qIdx >= 0) rawTarget.substring(qIdx + 1) else ""
+
+                val expectedPrefix = "/mihon-proxy/$token/"
+                if (!path.startsWith(expectedPrefix)) {
+                    writeSimpleError(output, 403, "Forbidden")
+                    return
+                }
+                val route = path.substring(expectedPrefix.length)
+                val params = parseQueryParams(queryStr)
+                val sourceId = params["sourceId"].orEmpty()
+                runBlocking { NativeMihonLoader.awaitReady() }
+                val source = NativeMihonLoader.getSource(sourceId) as? HttpSource
+                if (source == null) {
+                    writeSimpleError(output, 404, "Source not loaded")
+                    return
+                }
+
+                when (route) {
+                    "cover" -> {
+                        val rawUrl = resolveAbsoluteUrl(source, params["url"].orEmpty())
+                        if (rawUrl.isBlank()) {
+                            writeSimpleError(output, 400, "Missing url")
+                            return
+                        }
+                        val req = runCatching {
+                            source.buildNativeImageRequest(Page(0, "", rawUrl))
+                        }.getOrElse { GET(rawUrl, source.headers) }
+                        streamOkHttpResponse(source, req, output, route = "cover", headOnly = method == "HEAD")
+                    }
+                    "page" -> {
+                        var imageUrl = resolveAbsoluteUrl(source, params["url"].orEmpty())
+                        val pageUrl = params["pageUrl"].orEmpty()
+                        val pageIndex = params["index"]?.toIntOrNull() ?: 0
+                        val page = Page(
+                            index = pageIndex,
+                            url = pageUrl,
+                            imageUrl = imageUrl.ifBlank { null },
+                        )
+                        if (page.imageUrl.isNullOrBlank() && pageUrl.isNotBlank()) {
+                            imageUrl = resolveAbsoluteUrl(source, runBlocking { source.getImageUrl(page) })
+                            page.imageUrl = imageUrl
+                        }
+                        if (page.imageUrl.isNullOrBlank()) {
+                            writeSimpleError(output, 404, "No imageUrl resolved")
+                            return
+                        }
+                        val req = source.buildNativeImageRequest(page)
+                        streamOkHttpResponse(source, req, output, route = "page", headOnly = method == "HEAD")
+                    }
+                    else -> writeSimpleError(output, 404, "Not Found")
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "Proxy request failed: ${t.message}")
+                runCatching {
+                    val out = BufferedOutputStream(sock.getOutputStream())
+                    writeSimpleError(out, 502, "Bad Gateway")
+                }
+            }
+        }
+    }
+
+    private fun resolveAbsoluteUrl(source: HttpSource, raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return ""
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
+        if (trimmed.startsWith("//")) return "https:$trimmed"
+        val base = source.baseUrl.trimEnd('/')
+        if (base.isEmpty()) return trimmed
+        return if (trimmed.startsWith("/")) "$base$trimmed" else "$base/$trimmed"
+    }
+
+    private fun streamOkHttpResponse(
+        source: HttpSource,
+        request: okhttp3.Request,
+        output: BufferedOutputStream,
+        route: String,
+        headOnly: Boolean,
+    ) {
+        source.client.newCall(request).execute().use { resp ->
+            val code = resp.code
+            val reason = resp.message.ifBlank { if (code == 200) "OK" else "Error" }
+            val contentType = resp.header("Content-Type") ?: "application/octet-stream"
+            val body = resp.body
+            val contentLength = body.contentLength()
+            if (code >= 400) {
+                Log.w(TAG, "Upstream $route HTTP $code ($contentType) for ${request.url}")
+            }
+
+            val headerSb = StringBuilder()
+            headerSb.append("HTTP/1.1 ").append(code).append(' ').append(reason).append("\r\n")
+            headerSb.append("Content-Type: ").append(contentType).append("\r\n")
+            if (contentLength >= 0L) {
+                headerSb.append("Content-Length: ").append(contentLength).append("\r\n")
+            }
+            headerSb.append("Cache-Control: private, max-age=3600\r\n")
+            headerSb.append("Connection: close\r\n\r\n")
+            output.write(headerSb.toString().toByteArray(Charsets.ISO_8859_1))
+
+            if (!headOnly) {
+                body.byteStream().use { stream ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = stream.read(buf)
+                        if (n <= 0) break
+                        output.write(buf, 0, n)
+                    }
+                }
+            }
+            output.flush()
+        }
+    }
+
+    private fun writeSimpleError(output: BufferedOutputStream, code: Int, message: String) {
+        val body = message.toByteArray(Charsets.UTF_8)
+        val hdr = "HTTP/1.1 $code $message\r\n" +
+            "Content-Type: text/plain; charset=utf-8\r\n" +
+            "Content-Length: ${body.size}\r\n" +
+            "Connection: close\r\n\r\n"
+        output.write(hdr.toByteArray(Charsets.ISO_8859_1))
+        output.write(body)
+        output.flush()
+    }
+
+    private fun readLineAscii(input: BufferedInputStream): String? {
+        val baos = ByteArrayOutputStream(128)
+        var prev = -1
+        while (baos.size() < MAX_REQUEST_LINE_BYTES) {
+            val b = input.read()
+            if (b == -1) {
+                return if (baos.size() == 0) null else baos.toString("ISO-8859-1")
+            }
+            if (b == '\n'.code) {
+                val bytes = baos.toByteArray()
+                val len = if (prev == '\r'.code && bytes.isNotEmpty()) bytes.size - 1 else bytes.size
+                return String(bytes, 0, len, Charsets.ISO_8859_1)
+            }
+            baos.write(b)
+            prev = b
+        }
+        return baos.toString("ISO-8859-1")
+    }
+
+    private fun parseQueryParams(query: String): Map<String, String> {
+        if (query.isEmpty()) return emptyMap()
+        val map = LinkedHashMap<String, String>()
+        for (pair in query.split('&')) {
+            if (pair.isEmpty()) continue
+            val eq = pair.indexOf('=')
+            val k = if (eq >= 0) pair.substring(0, eq) else pair
+            val v = if (eq >= 0) pair.substring(eq + 1) else ""
+            map[urlDecode(k)] = urlDecode(v)
+        }
+        return map
+    }
+
+    private fun urlDecode(raw: String): String =
+        runCatching { URLDecoder.decode(raw, "UTF-8") }.getOrElse { raw }
+}

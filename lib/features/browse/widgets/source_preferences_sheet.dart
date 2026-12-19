@@ -3,13 +3,26 @@ import 'package:material_ui/material_ui.dart';
 import '../../../models/source_preference.dart';
 import '../../../services/suwayomi_bridge_service.dart';
 
+typedef FetchSourcePreferencesFn = Future<List<SourcePreference>> Function(
+  String sourceId,
+);
+
+typedef UpdateSourcePreferenceFn = Future<List<SourcePreference>> Function({
+  required String sourceId,
+  required SourcePreference preference,
+  required Object value,
+});
+
 /// Opens the per-extension settings (Mihon `ConfigurableSource` preferences)
-/// for a Suwayomi-backed source, e.g. to switch mirror/domain or image quality.
+/// for a Suwayomi-backed or Native Android Mihon source, e.g. to switch
+/// mirror/domain or image quality.
 Future<void> showSourcePreferencesSheet(
   BuildContext context, {
   required String sourceId,
   required String sourceName,
   SuwayomiBridgeService? bridge,
+  FetchSourcePreferencesFn? fetchPreferences,
+  UpdateSourcePreferenceFn? updatePreference,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -24,6 +37,8 @@ Future<void> showSourcePreferencesSheet(
         sourceId: sourceId,
         sourceName: sourceName,
         bridge: bridge ?? SuwayomiBridgeService.instance,
+        fetchPreferences: fetchPreferences,
+        updatePreference: updatePreference,
         scrollController: scrollCtrl,
       ),
     ),
@@ -36,12 +51,16 @@ class SourcePreferencesPanel extends StatefulWidget {
     required this.sourceId,
     required this.sourceName,
     required this.bridge,
+    this.fetchPreferences,
+    this.updatePreference,
     this.scrollController,
   });
 
   final String sourceId;
   final String sourceName;
   final SuwayomiBridgeService bridge;
+  final FetchSourcePreferencesFn? fetchPreferences;
+  final UpdateSourcePreferenceFn? updatePreference;
   final ScrollController? scrollController;
 
   @override
@@ -66,7 +85,9 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
       _error = null;
     });
     try {
-      final prefs = await widget.bridge.fetchSourcePreferences(widget.sourceId);
+      final prefs = widget.fetchPreferences != null
+          ? await widget.fetchPreferences!(widget.sourceId)
+          : await widget.bridge.fetchSourcePreferences(widget.sourceId);
       if (!mounted) return;
       setState(() {
         _prefs = prefs;
@@ -84,11 +105,17 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
   Future<void> _apply(SourcePreference pref, Object value) async {
     setState(() => _saving = true);
     try {
-      final updated = await widget.bridge.updateSourcePreference(
-        sourceId: widget.sourceId,
-        preference: pref,
-        value: value,
-      );
+      final updated = widget.updatePreference != null
+          ? await widget.updatePreference!(
+              sourceId: widget.sourceId,
+              preference: pref,
+              value: value,
+            )
+          : await widget.bridge.updateSourcePreference(
+              sourceId: widget.sourceId,
+              preference: pref,
+              value: value,
+            );
       if (!mounted) return;
       setState(() {
         if (updated.isNotEmpty) _prefs = updated;
