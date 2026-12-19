@@ -8,10 +8,65 @@ import 'core/constants.dart';
 import 'core/database/app_database.dart';
 import 'core/utils/formatters.dart';
 import 'core/utils/memory_manager.dart';
+import 'extensions/source_registry.dart';
+import 'services/app_update_platform_service.dart';
 import 'services/doh_service.dart';
 import 'services/http_service.dart';
+import 'services/library_update_service.dart';
 import 'services/native_mihon_bridge_service.dart';
 import 'services/suwayomi_bridge_service.dart';
+
+/// Headless Android WorkManager entrypoint invoked by `LibraryUpdateWorker`.
+/// Checks all Library manga for new chapters (including Native Mihon `.apk`
+/// extensions) and posts a native Android notification when new chapters arrive.
+@pragma('vm:entry-point')
+Future<void> backgroundLibraryUpdateMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  var ok = false;
+  try {
+    HttpOverrides.global = DohHttpOverrides();
+    await AppDatabase.instance.database;
+    final settings = await AppDatabase.instance.loadSettings();
+
+    DohService.instance.setProvider(settings.dohProvider);
+    HttpService.instance.setUserAgent(settings.customUserAgent);
+    SuwayomiBridgeService.instance.setServerUrl(settings.suwayomiServerUrl);
+    await NativeMihonBridgeService.instance.initialize(
+      dohProvider: settings.dohProvider,
+      customUserAgent: settings.customUserAgent,
+    );
+
+    final installed = await AppDatabase.instance.getInstalledExtensions();
+    final registry = SourceRegistry(
+      installedExtensions: installed,
+      localSourcePath: settings.localSourcePath,
+    );
+
+    try {
+      final updater = LibraryUpdateService();
+      final result = await updater.updateLibrary(
+        registry: registry,
+        onProgress: (_) {},
+      );
+
+      if (result.newChaptersFound > 0) {
+        await AppUpdatePlatformService.instance.showChapterUpdateNotification(
+          newChapters: result.newChaptersFound,
+          titles: result.updatedTitles,
+        );
+      }
+      ok = true;
+    } finally {
+      registry.disposeAll();
+    }
+  } catch (_) {
+    ok = false;
+  } finally {
+    await AppUpdatePlatformService.instance.completeBackgroundUpdate(
+      success: ok,
+    );
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +90,7 @@ Future<void> main() async {
     dohProvider: savedSettings.dohProvider,
     customUserAgent: savedSettings.customUserAgent,
   );
+  AppUpdatePlatformService.instance.syncBackgroundSchedule(savedSettings).ignore();
 
   runApp(
     const ProviderScope(

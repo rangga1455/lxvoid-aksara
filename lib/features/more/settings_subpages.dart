@@ -11,8 +11,10 @@ import '../../core/utils/memory_manager.dart';
 import '../../models/app_settings.dart';
 import '../../models/enums.dart';
 import '../../providers/app_providers.dart';
+import '../../services/app_update_platform_service.dart';
 import '../../services/doh_service.dart';
 import '../../services/suwayomi_bridge_service.dart';
+import 'app_update_dialog.dart';
 import 'categories_screen.dart';
 import 'download_queue_screen.dart';
 import 'settings_screen.dart';
@@ -29,6 +31,7 @@ class SettingsCategoryBody extends ConsumerStatefulWidget {
 
 class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
   int? _downloadsBytes;
+  bool _checkingAppUpdate = false;
 
   @override
   void initState() {
@@ -84,7 +87,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         _buildDataStorage(context, settings, notifier),
       SettingsCategory.security => _buildSecurity(context, settings, notifier),
       SettingsCategory.advanced => _buildAdvanced(context, settings, notifier),
-      SettingsCategory.about => _buildAbout(context),
+      SettingsCategory.about => _buildAbout(context, settings, notifier),
     };
   }
 
@@ -289,6 +292,126 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           onChanged: (v) =>
               notifier.updateSettings((s) => s.copyWith(updateOnlyOngoing: v)),
         ),
+        if (Platform.isAndroid) ...[
+          ListTile(
+            leading: const Icon(Icons.notifications_active_outlined),
+            title: const Text('Pembaruan Otomatis di Latar Belakang'),
+            subtitle: Text(
+              _formatBgInterval(settings.backgroundUpdateIntervalHours),
+            ),
+            onTap: () => _showChoiceDialog<int>(
+              context: context,
+              title: 'Jadwal Cek Chapter Otomatis',
+              options: const [0, 6, 12, 24],
+              current: settings.backgroundUpdateIntervalHours,
+              labelOf: _formatBgInterval,
+              onSelected: (hours) async {
+                if (hours > 0) {
+                  final granted = await AppUpdatePlatformService.instance
+                      .requestNotificationPermission();
+                  if (!granted && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                          'Izin notifikasi belum aktif — aktifkan di Pengaturan HP agar notif chapter baru muncul.',
+                        ),
+                      ),
+                    );
+                  }
+                }
+                final updated = settings.copyWith(
+                  backgroundUpdateIntervalHours: hours,
+                );
+                await notifier.updateSettings(
+                  (s) => s.copyWith(backgroundUpdateIntervalHours: hours),
+                );
+                await AppUpdatePlatformService.instance
+                    .syncBackgroundSchedule(updated);
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        hours == 0
+                            ? 'Pembaruan latar belakang dimatikan.'
+                            : 'Jadwal cek chapter aktif (${_formatBgInterval(hours)}).',
+                      ),
+                    ),
+                  );
+                }
+              },
+            ),
+          ),
+          if (settings.backgroundUpdateIntervalHours > 0) ...[
+            SwitchListTile(
+              secondary: const Icon(Icons.wifi_rounded),
+              title: const Text('Hanya Saat Terhubung Wi-Fi'),
+              subtitle: const Text('Hemat kuota seluler saat cek chapter otomatis'),
+              value: settings.backgroundUpdateWifiOnly,
+              onChanged: (v) async {
+                final updated = settings.copyWith(backgroundUpdateWifiOnly: v);
+                await notifier.updateSettings(
+                  (s) => s.copyWith(backgroundUpdateWifiOnly: v),
+                );
+                await AppUpdatePlatformService.instance
+                    .syncBackgroundSchedule(updated);
+              },
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.battery_charging_full_rounded),
+              title: const Text('Hanya Saat Mengisi Daya'),
+              subtitle: const Text('Hemat baterai saat HP tidak dicas'),
+              value: settings.backgroundUpdateOnlyCharging,
+              onChanged: (v) async {
+                final updated =
+                    settings.copyWith(backgroundUpdateOnlyCharging: v);
+                await notifier.updateSettings(
+                  (s) => s.copyWith(backgroundUpdateOnlyCharging: v),
+                );
+                await AppUpdatePlatformService.instance
+                    .syncBackgroundSchedule(updated);
+              },
+            ),
+          ],
+          ListTile(
+            leading: const Icon(Icons.notification_add_outlined),
+            title: const Text('Tes Notifikasi Chapter'),
+            subtitle: const Text('Kirim notifikasi contoh untuk memastikan izin aktif'),
+            onTap: () async {
+              final granted = await AppUpdatePlatformService.instance
+                  .requestNotificationPermission();
+              if (!granted) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Izin notifikasi ditolak. Aktifkan di Pengaturan Aplikasi Android.',
+                      ),
+                    ),
+                  );
+                }
+                return;
+              }
+              final ok = await AppUpdatePlatformService.instance
+                  .showChapterUpdateNotification(
+                newChapters: 2,
+                titles: const ['Contoh: Chapter baru siap dibaca'],
+                summary:
+                    'Notifikasi Lxvoid Aksara aktif! Ketuk untuk membuka tab Updates.',
+              );
+              if (context.mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? 'Notifikasi tes dikirim — cek bilah notifikasi HP kamu.'
+                          : 'Gagal menampilkan notifikasi.',
+                    ),
+                  ),
+                );
+              }
+            },
+          ),
+        ],
         ListTile(
           leading: updateState.isRunning
               ? const SizedBox(
@@ -1364,7 +1487,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
 
   // ==================== 10. TENTANG ====================
 
-  Widget _buildAbout(BuildContext context) {
+  Widget _buildAbout(
+    BuildContext context,
+    AppSettings settings,
+    SettingsNotifier notifier,
+  ) {
     final platformName = Platform.isWindows
         ? 'Windows Desktop'
         : Platform.isAndroid
@@ -1403,6 +1530,45 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ),
         ),
         const Divider(),
+        ListTile(
+          leading: _checkingAppUpdate
+              ? const SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.system_update_rounded),
+          title: const Text('Periksa Pembaruan Aplikasi'),
+          subtitle: Text(
+            _checkingAppUpdate
+                ? 'Memeriksa rilis terbaru...'
+                : 'Cek versi baru Lxvoid Aksara secara manual',
+          ),
+          onTap: _checkingAppUpdate
+              ? null
+              : () async {
+                  setState(() => _checkingAppUpdate = true);
+                  try {
+                    await checkAndPromptAppUpdate(context, ref, manual: true);
+                  } finally {
+                    if (mounted) {
+                      setState(() => _checkingAppUpdate = false);
+                    }
+                  }
+                },
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.update_rounded),
+          title: const Text('Cek Pembaruan Otomatis'),
+          subtitle: const Text(
+            'Tampilkan pemberitahuan saat versi aplikasi baru tersedia',
+          ),
+          value: settings.autoCheckAppUpdate,
+          onChanged: (v) => notifier.updateSettings(
+            (s) => s.copyWith(autoCheckAppUpdate: v),
+          ),
+        ),
+        const Divider(),
         const ListTile(
           leading: Icon(Icons.layers_outlined),
           title: Text('Arsitektur'),
@@ -1431,6 +1597,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
   }
 
   // ==================== HELPERS ====================
+
+  String _formatBgInterval(int hours) {
+    if (hours <= 0) return 'Mati (hanya manual)';
+    return 'Setiap $hours jam';
+  }
 
   Widget _sectionHeader(BuildContext context, String text) {
     return Padding(

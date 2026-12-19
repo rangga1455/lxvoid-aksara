@@ -1,8 +1,11 @@
 package com.lxvoid.aksara
 
+import android.content.Intent
+import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
 import com.lxvoid.aksara.mihon.NativeMihonBridge
+import com.lxvoid.aksara.updates.AppUpdatePlatformBridge
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -15,10 +18,34 @@ class MainActivity : FlutterActivity() {
 
     private var readerChannel: MethodChannel? = null
     private var mihonChannel: MethodChannel? = null
+    private var appUpdatesChannel: MethodChannel? = null
+    private var appUpdateBridge: AppUpdatePlatformBridge? = null
 
     /** True only while the reader is open AND the user enabled volume-key paging. */
     @Volatile
     private var volumeKeyNavigation = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        handleNotificationIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val route = intent.getStringExtra(AppUpdatePlatformBridge.EXTRA_NOTIFICATION_ROUTE)
+        if (!route.isNullOrBlank()) {
+            AppUpdatePlatformBridge.setPendingRoute(route)
+            appUpdatesChannel?.invokeMethod("onNotificationRoute", route)
+        }
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val route = intent?.getStringExtra(AppUpdatePlatformBridge.EXTRA_NOTIFICATION_ROUTE)
+        if (!route.isNullOrBlank()) {
+            AppUpdatePlatformBridge.setPendingRoute(route)
+        }
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -63,6 +90,18 @@ class MainActivity : FlutterActivity() {
         ).also { channel ->
             channel.setMethodCallHandler(NativeMihonBridge(application))
         }
+
+        val bridge = AppUpdatePlatformBridge(
+            application = application,
+            activityProvider = { this },
+        )
+        appUpdateBridge = bridge
+        appUpdatesChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            AppUpdatePlatformBridge.CHANNEL_NAME,
+        ).also { channel ->
+            channel.setMethodCallHandler(bridge)
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -70,8 +109,22 @@ class MainActivity : FlutterActivity() {
         readerChannel = null
         mihonChannel?.setMethodCallHandler(null)
         mihonChannel = null
+        appUpdatesChannel?.setMethodCallHandler(null)
+        appUpdatesChannel = null
+        appUpdateBridge = null
         volumeKeyNavigation = false
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (appUpdateBridge?.onRequestPermissionsResult(requestCode, grantResults) == true) {
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     private fun isVolumeKey(keyCode: Int): Boolean =

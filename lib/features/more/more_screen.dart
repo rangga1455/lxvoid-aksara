@@ -7,6 +7,7 @@ import '../../core/constants.dart';
 import '../../core/utils/friendly_error.dart';
 import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
+import 'app_update_dialog.dart';
 import 'categories_screen.dart';
 import 'download_queue_screen.dart';
 import 'settings_screen.dart';
@@ -199,7 +200,7 @@ class MoreScreen extends ConsumerWidget {
                 icon: const Icon(Icons.info_outline_rounded),
                 title: 'Tentang',
                 subtitle: '${AppConstants.appName} v${AppConstants.appVersion}',
-                onTap: () => _showAboutApp(context),
+                onTap: () => _showAboutApp(context, ref),
               ),
             ],
           ),
@@ -354,7 +355,7 @@ class MoreScreen extends ConsumerWidget {
     );
   }
 
-  void _showAboutApp(BuildContext context) {
+  void _showAboutApp(BuildContext context, WidgetRef ref) {
     showAboutDialog(
       context: context,
       applicationName: AppConstants.appName,
@@ -368,10 +369,19 @@ class MoreScreen extends ConsumerWidget {
           filterQuality: FilterQuality.medium,
         ),
       ),
-      children: const [
-        Text(
+      children: [
+        const Text(
           'Pembaca manga & komik lintas platform (Android & Windows) ringan bagian dari ekosistem Lxvoid. '
           'Mendukung sistem extension modular lintas platform, DNS over HTTPS (DoH), Local Source (.cbz/.zip/folder), offline downloads, dan manajemen RAM ketat.',
+        ),
+        const SizedBox(height: 14),
+        FilledButton.tonalIcon(
+          onPressed: () {
+            Navigator.of(context).pop();
+            checkAndPromptAppUpdate(context, ref, manual: true);
+          },
+          icon: const Icon(Icons.system_update_rounded, size: 18),
+          label: const Text('Periksa Pembaruan'),
         ),
       ],
     );

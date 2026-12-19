@@ -50,6 +50,11 @@ class AppSettings {
     this.immersiveReader = true,
     this.pinnedSourceGroups = const [],
     this.downloadAsCbz = false,
+    this.autoCheckAppUpdate = true,
+    this.skippedAppVersion = '',
+    this.backgroundUpdateIntervalHours = 0,
+    this.backgroundUpdateWifiOnly = true,
+    this.backgroundUpdateOnlyCharging = false,
   });
 
   /// Warm amber tint used as the default blue-light filter colour.
@@ -131,6 +136,22 @@ class AppSettings {
   /// Pack finished chapter downloads into a single `.cbz` archive.
   final bool downloadAsCbz;
 
+  /// Automatically check GitHub Releases for a newer app version on startup.
+  final bool autoCheckAppUpdate;
+
+  /// Normalized version string skipped by the user (e.g. `1.1.0`).
+  final String skippedAppVersion;
+
+  /// Periodic background library chapter check interval in hours on Android
+  /// (`0` = disabled; supported presets: `0`, `6`, `12`, `24`).
+  final int backgroundUpdateIntervalHours;
+
+  /// Restrict Android WorkManager library checks to unmetered Wi-Fi.
+  final bool backgroundUpdateWifiOnly;
+
+  /// Restrict Android WorkManager library checks to while device is charging.
+  final bool backgroundUpdateOnlyCharging;
+
   /// Pixels per second scrolled by the webtoon auto-scroll for [level].
   static double autoScrollPixelsPerSecond(int level) =>
       30.0 + level.clamp(1, 10) * 45.0;
@@ -180,6 +201,11 @@ class AppSettings {
     bool? immersiveReader,
     List<String>? pinnedSourceGroups,
     bool? downloadAsCbz,
+    bool? autoCheckAppUpdate,
+    String? skippedAppVersion,
+    int? backgroundUpdateIntervalHours,
+    bool? backgroundUpdateWifiOnly,
+    bool? backgroundUpdateOnlyCharging,
   }) {
     return AppSettings(
       themeOption: themeOption ?? this.themeOption,
@@ -240,6 +266,15 @@ class AppSettings {
           ? List.unmodifiable(pinnedSourceGroups.toSet().toList())
           : this.pinnedSourceGroups,
       downloadAsCbz: downloadAsCbz ?? this.downloadAsCbz,
+      autoCheckAppUpdate: autoCheckAppUpdate ?? this.autoCheckAppUpdate,
+      skippedAppVersion: skippedAppVersion ?? this.skippedAppVersion,
+      backgroundUpdateIntervalHours:
+          (backgroundUpdateIntervalHours ?? this.backgroundUpdateIntervalHours)
+              .clamp(0, 168),
+      backgroundUpdateWifiOnly:
+          backgroundUpdateWifiOnly ?? this.backgroundUpdateWifiOnly,
+      backgroundUpdateOnlyCharging:
+          backgroundUpdateOnlyCharging ?? this.backgroundUpdateOnlyCharging,
     );
   }
 
@@ -288,6 +323,11 @@ class AppSettings {
     'immersive_reader': immersiveReader ? '1' : '0',
     'pinned_source_groups': jsonEncode(pinnedSourceGroups),
     'download_as_cbz': downloadAsCbz ? '1' : '0',
+    'auto_check_app_update': autoCheckAppUpdate ? '1' : '0',
+    'skipped_app_version': skippedAppVersion,
+    'bg_update_interval_hours': backgroundUpdateIntervalHours.toString(),
+    'bg_update_wifi_only': backgroundUpdateWifiOnly ? '1' : '0',
+    'bg_update_only_charging': backgroundUpdateOnlyCharging ? '1' : '0',
   };
 
   factory AppSettings.fromKeyValues(Map<String, String> map) {
@@ -353,6 +393,13 @@ class AppSettings {
       immersiveReader: map['immersive_reader'] != '0',
       pinnedSourceGroups: _decodeStringList(map['pinned_source_groups']),
       downloadAsCbz: map['download_as_cbz'] == '1',
+      autoCheckAppUpdate: map['auto_check_app_update'] != '0',
+      skippedAppVersion: map['skipped_app_version'] ?? '',
+      backgroundUpdateIntervalHours:
+          (int.tryParse(map['bg_update_interval_hours'] ?? '0') ?? 0)
+              .clamp(0, 168),
+      backgroundUpdateWifiOnly: map['bg_update_wifi_only'] != '0',
+      backgroundUpdateOnlyCharging: map['bg_update_only_charging'] == '1',
     );
   }
 

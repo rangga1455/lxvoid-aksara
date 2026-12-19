@@ -11,6 +11,7 @@ class LibraryUpdateProgress {
     this.currentTitle = '',
     this.newChaptersFound = 0,
     this.errors = 0,
+    this.updatedTitles = const [],
   });
 
   final bool isRunning;
@@ -19,6 +20,7 @@ class LibraryUpdateProgress {
   final String currentTitle;
   final int newChaptersFound;
   final int errors;
+  final List<String> updatedTitles;
 
   double get fraction => total > 0 ? (current / total).clamp(0.0, 1.0) : 0.0;
 }
@@ -47,6 +49,7 @@ class LibraryUpdateService {
 
     var newChapters = 0;
     var errors = 0;
+    final updatedTitles = <String>[];
 
     onProgress(
       LibraryUpdateProgress(
@@ -67,6 +70,7 @@ class LibraryUpdateService {
           currentTitle: manga.title,
           newChaptersFound: newChapters,
           errors: errors,
+          updatedTitles: List.unmodifiable(updatedTitles),
         ),
       );
 
@@ -81,7 +85,10 @@ class LibraryUpdateService {
         if (fetched.isNotEmpty) {
           final addedCount =
               fetched.where((c) => !existingIds.contains(c.id)).length;
-          newChapters += addedCount;
+          if (addedCount > 0) {
+            newChapters += addedCount;
+            updatedTitles.add(manga.title);
+          }
           await _db.upsertChapters(manga.id, fetched);
         }
       } catch (_) {
@@ -96,6 +103,7 @@ class LibraryUpdateService {
       currentTitle: '',
       newChaptersFound: newChapters,
       errors: errors,
+      updatedTitles: List.unmodifiable(updatedTitles),
     );
     onProgress(finalState);
     return finalState;

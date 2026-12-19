@@ -1,11 +1,16 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/constants.dart';
 import '../../providers/app_providers.dart';
+import '../../services/app_update_platform_service.dart';
 import '../browse/browse_screen.dart';
 import '../history/history_screen.dart';
 import '../library/library_screen.dart';
+import '../more/app_update_dialog.dart';
 import '../more/more_screen.dart';
 import '../updates/updates_screen.dart';
 
@@ -18,6 +23,53 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell> {
   int _selectedIndex = 0;
+  StreamSubscription<String>? _notifRouteSub;
+  bool _startupUpdateChecked = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _notifRouteSub = AppUpdatePlatformService.instance.routeStream.listen(
+      _handleNotificationRoute,
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initNotificationAndUpdateCheck();
+    });
+  }
+
+  @override
+  void dispose() {
+    _notifRouteSub?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _initNotificationAndUpdateCheck() async {
+    final pending = await AppUpdatePlatformService.instance.consumePendingRoute();
+    if (!mounted) return;
+    if (pending != null) {
+      _handleNotificationRoute(pending);
+    }
+
+    if (!_startupUpdateChecked &&
+        !Platform.environment.containsKey('FLUTTER_TEST')) {
+      _startupUpdateChecked = true;
+      final settings = ref.read(settingsProvider).value;
+      if (settings == null || settings.autoCheckAppUpdate) {
+        // Silent startup check (no-op on 404 / unpublished repo / offline).
+        checkAndPromptAppUpdate(context, ref, manual: false).ignore();
+      }
+    }
+  }
+
+  void _handleNotificationRoute(String route) {
+    if (!mounted) return;
+    if (route == AppUpdatePlatformService.routeUpdates) {
+      setState(() => _selectedIndex = 1);
+      ref.invalidate(updatesProvider);
+    } else if (route == AppUpdatePlatformService.routeAppUpdate) {
+      checkAndPromptAppUpdate(context, ref, manual: true).ignore();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
