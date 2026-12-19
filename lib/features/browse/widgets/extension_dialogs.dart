@@ -5,6 +5,7 @@ import '../../../core/utils/language_catalog.dart';
 import '../../../extensions/extension_manager.dart';
 import '../../../models/extension_models.dart';
 import '../../../providers/app_providers.dart';
+import '../../../core/l10n/app_language.dart';
 
 /// Represents a group of installed extension entries sharing one package
 /// (e.g. a multi-language Mihon extension collapsed into a single row).
@@ -65,7 +66,7 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
     final cs = Theme.of(context).colorScheme;
 
     return AlertDialog(
-      title: const Text('Kelola Extension Repositories'),
+      title: Text(tr('Kelola Extension Repositories', 'Manage extension repositories')),
       content: SizedBox(
         width: 500,
         child: SingleChildScrollView(
@@ -74,22 +75,22 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Mendukung repo Mihon / Yūzōnō / Keiyoushi / FelipeGFA (index.pb / index.min.json), Mangayomi JS (index.json), & Lxvoid Aksara JSON.',
+                tr('Mendukung repo Mihon / Yūzōnō / Keiyoushi / FelipeGFA (index.pb / index.min.json), Mangayomi JS (index.json), & Lxvoid Aksara JSON.', 'Supports Mihon / Yūzōnō / Keiyoushi / FelipeGFA repos (index.pb / index.min.json), Mangayomi JS (index.json), & Lxvoid Aksara JSON.'),
                 style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
               TextField(
                 controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Repo (opsional)',
-                  hintText: 'Contoh: Yūzōnō / FelipeGFA / Keiyoushi',
+                decoration: InputDecoration(
+                  labelText: tr('Nama Repo (opsional)', 'Repo name (optional)'),
+                  hintText: tr('Contoh: Yūzōnō / FelipeGFA / Keiyoushi', 'Example: Yūzōnō / FelipeGFA / Keiyoushi'),
                 ),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _urlCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'URL Repo (index.pb / index.json)',
+                decoration: InputDecoration(
+                  labelText: tr('URL Repo (index.pb / index.json)', 'Repo URL (index.pb / index.json)'),
                   hintText:
                       'https://github.com/cuong-tran/manga-repo/raw/repo/index.pb',
                 ),
@@ -99,7 +100,7 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
                 alignment: Alignment.centerRight,
                 child: FilledButton.icon(
                   icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Tambah Repo'),
+                  label: Text(tr('Tambah Repo', 'Add repo')),
                   onPressed: () async {
                     final url = _urlCtrl.text.trim();
                     if (url.isEmpty) return;
@@ -113,7 +114,7 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
               ),
               const Divider(height: 24),
               Text(
-                'Repo Terdaftar (${repos.length})',
+                tr('Repo Terdaftar (${repos.length})', 'Added repos (${repos.length})'),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
@@ -131,9 +132,9 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
                     overflow: TextOverflow.ellipsis,
                   ),
                   trailing: r.isBuiltin
-                      ? const Chip(label: Text('Bawaan'))
+                      ? Chip(label: Text(tr('Bawaan', 'Built-in')))
                       : IconButton(
-                          tooltip: 'Hapus Repo',
+                          tooltip: tr('Hapus Repo', 'Remove repo'),
                           icon: const Icon(Icons.delete_outline_rounded),
                           onPressed: () {
                             ref
@@ -150,7 +151,7 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Tutup'),
+          child: Text(tr('Tutup', 'Close')),
         ),
       ],
     );
@@ -218,7 +219,7 @@ class _PackageLanguagesDialogState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Bahasa • ${widget.group.displayName}',
+                          tr('Bahasa • ${widget.group.displayName}', 'Languages • ${widget.group.displayName}'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context)
@@ -228,7 +229,7 @@ class _PackageLanguagesDialogState
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '$activeCount dari ${widget.group.entries.length} bahasa aktif di tab Sources',
+                          tr('$activeCount dari ${widget.group.entries.length} bahasa aktif di tab Sumber', '$activeCount of ${widget.group.entries.length} languages active in Sources'),
                           style: TextStyle(
                             fontSize: 12,
                             color: cs.onSurfaceVariant,
@@ -238,7 +239,7 @@ class _PackageLanguagesDialogState
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Tutup',
+                    tooltip: tr('Tutup', 'Close'),
                     icon: const Icon(Icons.close_rounded, size: 20),
                     onPressed: () => Navigator.pop(context),
                   ),
@@ -250,7 +251,7 @@ class _PackageLanguagesDialogState
               child: TextField(
                 controller: _searchCtrl,
                 decoration: InputDecoration(
-                  hintText: 'Cari bahasa...',
+                  hintText: tr('Cari bahasa...', 'Search languages...'),
                   prefixIcon: const Icon(Icons.search_rounded, size: 18),
                   suffixIcon: _query.isNotEmpty
                       ? IconButton(
@@ -274,7 +275,7 @@ class _PackageLanguagesDialogState
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 children: [
                   ActionChip(
-                    label: const Text('Hanya ID & EN',
+                    label: Text(tr('Hanya ID & EN', 'Only ID & EN'),
                         style: TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
                     onPressed: () {
@@ -288,7 +289,7 @@ class _PackageLanguagesDialogState
                   ),
                   const SizedBox(width: 6),
                   ActionChip(
-                    label: const Text('Aktifkan Semua',
+                    label: Text(tr('Aktifkan Semua', 'Enable all'),
                         style: TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
                     onPressed: () {
@@ -301,7 +302,7 @@ class _PackageLanguagesDialogState
                   ),
                   const SizedBox(width: 6),
                   ActionChip(
-                    label: const Text('Matikan Semua',
+                    label: Text(tr('Matikan Semua', 'Disable all'),
                         style: TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
                     onPressed: () {
@@ -354,7 +355,7 @@ class _PackageLanguagesDialogState
                     TextButton.icon(
                       style: TextButton.styleFrom(foregroundColor: cs.error),
                       icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                      label: const Text('Hapus Paket'),
+                      label: Text(tr('Hapus Paket', 'Remove package')),
                       onPressed: () async {
                         await ref
                             .read(installedExtensionsProvider.notifier)
@@ -364,7 +365,7 @@ class _PackageLanguagesDialogState
                         ScaffoldMessenger.of(context).showSnackBar(
                           SnackBar(
                             content:
-                                Text('${widget.group.displayName} dihapus'),
+                                Text(tr('${widget.group.displayName} dihapus', '${widget.group.displayName} removed')),
                           ),
                         );
                       },
@@ -372,7 +373,7 @@ class _PackageLanguagesDialogState
                     const Spacer(),
                     TextButton(
                       onPressed: () => Navigator.pop(context),
-                      child: const Text('Batal'),
+                      child: Text(tr('Batal', 'Cancel')),
                     ),
                     const SizedBox(width: 6),
                     FilledButton(
@@ -383,7 +384,7 @@ class _PackageLanguagesDialogState
                         if (!context.mounted) return;
                         Navigator.pop(context);
                       },
-                      child: const Text('Simpan'),
+                      child: Text(tr('Simpan', 'Save')),
                     ),
                   ],
                 ),
@@ -464,7 +465,7 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
             Row(
               children: [
                 Text(
-                  'Filter & Repositori',
+                  tr('Filter & Repositori', 'Filter & repositories'),
                   style: Theme.of(context)
                       .textTheme
                       .titleMedium
@@ -490,10 +491,10 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.translate_rounded),
-              title: const Text('Bahasa Extension'),
+              title: Text(tr('Bahasa Extension', 'Extension languages')),
               subtitle: Text(
                 enabledLangs.isEmpty
-                    ? 'Semua Bahasa'
+                    ? tr('Semua Bahasa', 'All languages')
                     : LanguageCatalog.summaryLabel(enabledLangs),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -510,9 +511,9 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
                 Icons.shield_outlined,
                 color: showNsfw ? cs.error : cs.onSurfaceVariant,
               ),
-              title: const Text('Tampilkan Konten 18+'),
-              subtitle: const Text(
-                'Sertakan ekstensi dewasa dari repositori',
+              title: Text(tr('Tampilkan Konten 18+', 'Show 18+ content')),
+              subtitle: Text(
+                tr('Sertakan ekstensi dewasa dari repositori', 'Include adult extensions from repositories'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -525,7 +526,7 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
             ),
             const Divider(height: 20),
             Text(
-              'Repositori',
+              tr('Repositori', 'Repositories'),
               style: Theme.of(context)
                   .textTheme
                   .titleSmall
@@ -538,7 +539,7 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
               children: [
                 ChoiceChip(
                   avatar: const Icon(Icons.layers_outlined, size: 16),
-                  label: const Text('Semua Repo'),
+                  label: Text(tr('Semua Repo', 'All repos')),
                   selected: _selectedRepo == widget.repoAllKey,
                   visualDensity: VisualDensity.compact,
                   onSelected: (_) {
@@ -568,7 +569,7 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
                 if (widget.hasLocalImports)
                   ChoiceChip(
                     avatar: const Icon(Icons.folder_open_outlined, size: 16),
-                    label: Text('Impor Lokal (${widget.localImportCount})'),
+                    label: Text(tr('Impor Lokal (${widget.localImportCount})', 'Local import (${widget.localImportCount})')),
                     selected: _selectedRepo == widget.repoLocalKey,
                     visualDensity: VisualDensity.compact,
                     onSelected: (_) {
@@ -588,7 +589,7 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
                       widget.onManageRepos();
                     },
                     icon: const Icon(Icons.link_rounded, size: 18),
-                    label: const Text('Kelola Repo'),
+                    label: Text(tr('Kelola Repo', 'Manage repos')),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -599,7 +600,7 @@ class _ExtensionsFilterSheetState extends ConsumerState<ExtensionsFilterSheet> {
                       widget.onImportFile();
                     },
                     icon: const Icon(Icons.file_open_outlined, size: 18),
-                    label: const Text('Impor File'),
+                    label: Text(tr('Impor File', 'Import file')),
                   ),
                 ),
               ],

@@ -13,6 +13,7 @@ import '../../providers/app_providers.dart';
 import '../library/widgets/manga_card.dart';
 import 'manga_detail_screen.dart';
 import 'manga_sources_logic.dart';
+import '../../core/l10n/app_language.dart';
 
 enum _RowState { searching, loadingChapters, found, notFound, failed }
 
@@ -72,7 +73,9 @@ class MangaSourcesScreen extends ConsumerStatefulWidget {
 
 class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
   static const _maxParallel = 5;
-  static const _requestTimeout = Duration(seconds: 30);
+  // A source that has not answered in 15 s almost never answers usefully;
+  // waiting longer only keeps the "checking" state on screen.
+  static const _requestTimeout = Duration(seconds: 15);
 
   final Map<String, _SourceRow> _rows = {};
   String? _languageFilter;
@@ -183,19 +186,21 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Pindahkan ke source ini?'),
+        title: Text(tr('Pindahkan ke sumber ini?', 'Move to this source?')),
         content: Text(
-          '"${widget.manga.title}" di Library akan dipindah ke ${row.source.name}. '
-          'Kategori dan progres baca ikut dipindah.',
+          tr(
+            '"${widget.manga.title}" di Koleksi akan dipindah ke ${row.source.name}. Kategori dan progres baca ikut dipindah.',
+            '"${widget.manga.title}" in your library will move to ${row.source.name}. Categories and reading progress move too.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Pindahkan'),
+            child: Text(tr('Pindahkan', 'Move')),
           ),
         ],
       ),
@@ -218,7 +223,7 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _migrating = false);
-      showAppSnackBar(context, 'Gagal memindahkan: $e');
+      showAppSnackBar(context, tr('Gagal memindahkan: $e', 'Move failed: $e'));
     }
   }
 
@@ -270,7 +275,7 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Sumber ${totalFound + 1}'),
+            Text(tr('Sumber ${totalFound + 1}', 'Sources ${totalFound + 1}')),
             Text(
               widget.manga.title,
               maxLines: 1,
@@ -282,7 +287,7 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Cari ulang',
+            tooltip: tr('Cari ulang', 'Search again'),
             onPressed: pending > 0 ? null : _start,
             icon: const Icon(Icons.refresh_rounded),
           ),
@@ -301,7 +306,7 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
               child: Text(
-                'Memeriksa ${_rows.length} source... $pending tersisa',
+                tr('Memeriksa ${_rows.length} sumber... $pending tersisa', 'Checking ${_rows.length} sources... $pending left'),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: cs.onSurfaceVariant),
               ),
@@ -313,7 +318,7 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
                 scrollDirection: Axis.horizontal,
                 children: [
                   ChoiceChip(
-                    label: const Text('Semua'),
+                    label: Text(tr('Semua', 'All')),
                     selected: _languageFilter == null,
                     onSelected: (_) => setState(() => _languageFilter = null),
                   ),
@@ -334,9 +339,9 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
             lang: currentSource?.lang ?? '',
             manga: widget.manga,
             headers: currentSource?.defaultHeaders ?? const {},
-            badge: 'Sedang dibuka',
+            badge: tr('Sedang dibuka', 'Currently open'),
             chapterLine: widget.currentChapterCount != null
-                ? '${widget.currentChapterCount} chapter'
+                ? tr('${widget.currentChapterCount} chapter', '${widget.currentChapterCount} chapters')
                 : null,
             onTap: () => Navigator.of(context).maybePop(),
           ),
@@ -358,7 +363,7 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 32),
               child: Text(
-                'Komik ini tidak ditemukan di source aktif lain.',
+                tr('Komik ini tidak ditemukan di sumber aktif lain.', 'This comic was not found in your other active sources.'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium
                     ?.copyWith(color: cs.onSurfaceVariant),
@@ -373,7 +378,7 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
                     ? Icons.expand_less_rounded
                     : Icons.expand_more_rounded,
               ),
-              label: Text('Tidak ditemukan di ${missing.length} source'),
+              label: Text(tr('Tidak ditemukan di ${missing.length} sumber', 'Not found in ${missing.length} sources')),
             ),
             if (_showMissing)
               for (final r in missing)
@@ -390,8 +395,8 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
                   title: Text(r.source.name),
                   subtitle: Text(
                     r.state == _RowState.failed
-                        ? 'Gagal: ${r.error ?? '-'}'
-                        : 'Judul tidak cocok',
+                        ? '${tr('Gagal', 'Failed')}: ${r.error ?? '-'}'
+                        : tr('Judul tidak cocok', 'Title does not match'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -408,9 +413,9 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
     final status = r.match?.manga.status ?? MangaStatus.unknown;
     if (status != MangaStatus.unknown) parts.add(status.label.toUpperCase());
     if (r.summary != null) {
-      parts.add('${r.summary!.count} chapter');
+      parts.add(tr('${r.summary!.count} chapter', '${r.summary!.count} chapters'));
     } else if (r.error != null && r.state == _RowState.found) {
-      parts.add('Chapter gagal dimuat');
+      parts.add(tr('Chapter gagal dimuat', 'Chapters failed to load'));
     }
     return parts.isEmpty ? null : parts.join(' · ');
   }
@@ -535,7 +540,7 @@ class _SourceTile extends StatelessWidget {
                             ),
                             onPressed: onMigrate,
                             icon: const Icon(Icons.swap_horiz_rounded, size: 18),
-                            label: const Text('Pindahkan Library ke sini'),
+                            label: Text(tr('Pindahkan Koleksi ke sini', 'Move library entry here')),
                           ),
                         ),
                     ],

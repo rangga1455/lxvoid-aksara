@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/friendly_error.dart';
+import '../l10n/app_language.dart';
 
 /// Uniform empty-state layout used across Library, Updates, History, Sources,
 /// Extensions, Stats, Download Queue, and Source Browse:
@@ -181,7 +182,7 @@ class ErrorStateView extends StatelessWidget {
                     FilledButton.icon(
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Coba Lagi'),
+                      label: Text(tr('Coba Lagi', 'Retry')),
                     ),
                   TextButton.icon(
                     style: foregroundColor != null
@@ -189,11 +190,11 @@ class ErrorStateView extends StatelessWidget {
                         : null,
                     onPressed: () => FriendlyError.showDetailDialog(
                       context,
-                      title: 'Detail Error',
+                      title: tr('Detail Error', 'Error details'),
                       technicalDetail: info.technicalDetail,
                     ),
                     icon: const Icon(Icons.info_outline_rounded, size: 17),
-                    label: const Text('Lihat detail'),
+                    label: Text(tr('Lihat detail', 'View details')),
                   ),
                 ],
               ),

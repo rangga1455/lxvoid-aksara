@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/manga.dart';
 import '../../providers/app_providers.dart';
 import '../library/widgets/manga_card.dart';
+import '../../core/l10n/app_language.dart';
 
 class MigrateTab extends ConsumerWidget {
   const MigrateTab({super.key});
@@ -34,13 +35,13 @@ class MigrateTab extends ConsumerWidget {
                     ),
                     const SizedBox(height: 12),
                     Text(
-                      'Belum ada komik untuk dimigrasi',
+                      tr('Belum ada komik untuk dimigrasi', 'No comics to migrate yet'),
                       style: Theme.of(context).textTheme.titleMedium,
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Tambahkan komik ke Library terlebih dahulu agar kamu bisa memindahkan judul antar source sambil mempertahankan progress baca.',
+                      tr('Tambahkan komik ke Koleksi terlebih dahulu agar kamu bisa memindahkan judul antar sumber sambil mempertahankan progress baca.', 'Add comics to your library first so you can move titles between sources while keeping reading progress.'),
                       style: TextStyle(color: cs.onSurfaceVariant),
                       textAlign: TextAlign.center,
                     ),
@@ -79,7 +80,7 @@ class MigrateTab extends ConsumerWidget {
                       sourceName,
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    subtitle: Text('${list.length} komik di Library'),
+                    subtitle: Text(tr('${list.length} komik di Koleksi', '${list.length} comics in library')),
                     children: list.map((manga) {
                       return ListTile(
                         leading: ClipRRect(
@@ -98,11 +99,11 @@ class MigrateTab extends ConsumerWidget {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        subtitle: Text('${manga.totalChapters} chapter'),
+                        subtitle: Text(tr('${manga.totalChapters} chapter', '${manga.totalChapters} chapters')),
                         trailing: FilledButton.tonal(
                           onPressed: () =>
                               _openMigrateDialog(context, ref, manga),
-                          child: const Text('Migrasi'),
+                          child: Text(tr('Migrasi', 'Migrate')),
                         ),
                       );
                     }).toList(),
@@ -125,9 +126,9 @@ class MigrateTab extends ConsumerWidget {
 
     if (targetSources.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Pasang minimal 1 extension lain untuk memindahkan sumber komik ini.',
+            tr('Pasang minimal 1 extension lain untuk memindahkan sumber komik ini.', 'Install at least one other extension to move this comic to another source.'),
           ),
         ),
       );
@@ -200,7 +201,7 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
     setState(() => _migrating = true);
     try {
       final source = ref.read(sourceRegistryProvider).getById(target.sourceId);
-      if (source == null) throw Exception('Source tujuan tidak aktif');
+      if (source == null) throw Exception(tr('Sumber tujuan tidak aktif', 'Target source is disabled'));
 
       final details = await source.fetchMangaDetails(target);
       final chapters = await source.fetchChapters(details);
@@ -216,7 +217,7 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            'Berhasil migrasi "${widget.oldManga.title}" ke ${source.name}!',
+            tr('Berhasil migrasi "${widget.oldManga.title}" ke ${source.name}!', 'Migrated "${widget.oldManga.title}" to ${source.name}!'),
           ),
         ),
       );
@@ -224,7 +225,7 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
       if (!mounted) return;
       setState(() => _migrating = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal migrasi: $e')),
+        SnackBar(content: Text(tr('Gagal migrasi: $e', 'Migration failed: $e'))),
       );
     }
   }
@@ -244,7 +245,7 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Migrasi: ${widget.oldManga.title}',
+                    tr('Migrasi: ${widget.oldManga.title}', 'Migrate: ${widget.oldManga.title}'),
                     style: Theme.of(context).textTheme.titleMedium,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -255,8 +256,8 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
                       Expanded(
                         child: TextField(
                           controller: _queryCtrl,
-                          decoration: const InputDecoration(
-                            hintText: 'Cari judul pengganti...',
+                          decoration: InputDecoration(
+                            hintText: tr('Cari judul pengganti...', 'Search replacement title...'),
                             isDense: true,
                           ),
                           onSubmitted: (_) => _searchAll(),
@@ -265,7 +266,7 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
                       const SizedBox(width: 8),
                       FilledButton(
                         onPressed: _loading ? null : _searchAll,
-                        child: const Text('Cari'),
+                        child: Text(tr('Cari', 'Search')),
                       ),
                     ],
                   ),
@@ -277,8 +278,8 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
                   : _candidates.isEmpty
-                      ? const Center(
-                          child: Text('Tidak ditemukan judul pengganti.'),
+                      ? Center(
+                          child: Text(tr('Tidak ditemukan judul pengganti.', 'No replacement title found.')),
                         )
                       : ListView.builder(
                           itemCount: _candidates.length,
@@ -309,7 +310,7 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
                                 onPressed: _migrating
                                     ? null
                                     : () => _performMigrate(item),
-                                child: const Text('Pilih'),
+                                child: Text(tr('Pilih', 'Choose')),
                               ),
                             );
                           },

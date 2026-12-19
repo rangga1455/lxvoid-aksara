@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
 import 'settings_subpages.dart';
+import '../../core/l10n/app_language.dart';
+import '../../providers/app_providers.dart';
 
 enum SettingsCategory {
   appearance,
@@ -45,201 +47,201 @@ class _SettingsSearchItem {
   final String categoryTitle;
 }
 
-const List<_SettingsCategoryMeta> _kSettingsCategories = [
+List<_SettingsCategoryMeta> get _kSettingsCategories => [
   _SettingsCategoryMeta(
     category: SettingsCategory.appearance,
     icon: Icons.palette_outlined,
-    title: 'Tampilan',
-    subtitle: 'Tema, warna aksen, format tanggal & waktu',
+    title: tr('Tampilan', 'Appearance'),
+    subtitle: tr('Bahasa, tema, warna aksen, format tanggal & waktu', 'Language, theme, accent color, date & time format'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.library,
     icon: Icons.collections_bookmark_outlined,
-    title: 'Pustaka',
-    subtitle: 'Kategori, pembaruan global, tampilan & sortir',
+    title: tr('Koleksi', 'Library'),
+    subtitle: tr('Kategori, pembaruan global, tampilan & sortir', 'Categories, global update, display & sort'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.reader,
     icon: Icons.chrome_reader_mode_outlined,
-    title: 'Pembaca',
-    subtitle: 'Mode membaca, tampilan, navigasi, pramuatan',
+    title: tr('Pembaca', 'Reader'),
+    subtitle: tr('Mode membaca, tampilan, navigasi, pramuatan', 'Reading mode, display, navigation, preloading'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.downloads,
     icon: Icons.download_outlined,
-    title: 'Unduhan',
-    subtitle: 'Antrean unduhan, lokasi folder, hapus otomatis',
+    title: tr('Unduhan', 'Downloads'),
+    subtitle: tr('Antrean unduhan, lokasi folder, hapus otomatis', 'Download queue, folder location, auto delete'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.sync,
     icon: Icons.sync_rounded,
-    title: 'Sinkronisasi',
-    subtitle: 'Sinkronisasi progres Android ↔ Windows, folder sync',
+    title: tr('Sinkronisasi', 'Sync'),
+    subtitle: tr('Sinkronisasi progres Android ↔ Windows, folder sync', 'Sync progress Android ↔ Windows, sync folder'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.browse,
     icon: Icons.explore_outlined,
-    title: 'Jelajahi',
-    subtitle: 'Sumber, ekstensi, repositori, filter NSFW',
+    title: tr('Jelajah', 'Browse'),
+    subtitle: tr('Sumber, ekstensi, repositori, filter NSFW', 'Sources, extensions, repositories, NSFW filter'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.dataStorage,
     icon: Icons.storage_rounded,
-    title: 'Data dan penyimpanan',
-    subtitle: 'Pencadangan manual & otomatis, ruang penyimpanan',
+    title: tr('Data dan penyimpanan', 'Data & storage'),
+    subtitle: tr('Pencadangan manual & otomatis, ruang penyimpanan', 'Manual & automatic backup, storage space'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.security,
     icon: Icons.security_outlined,
-    title: 'Keamanan dan privasi',
-    subtitle: 'Kunci aplikasi (PIN), mode incognito, amankan layar',
+    title: tr('Keamanan dan privasi', 'Security & privacy'),
+    subtitle: tr('Kunci aplikasi (PIN), mode incognito, amankan layar', 'App lock (PIN), incognito mode, secure screen'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.advanced,
     icon: Icons.code_rounded,
-    title: 'Lanjutan',
-    subtitle: 'DNS over HTTPS (DoH), batas RAM, User-Agent, reset',
+    title: tr('Lanjutan', 'Advanced'),
+    subtitle: tr('DNS over HTTPS (DoH), batas RAM, User-Agent, reset', 'DNS over HTTPS (DoH), RAM limit, User-Agent, reset'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.about,
     icon: Icons.info_outline_rounded,
-    title: 'Tentang',
+    title: tr('Tentang', 'About'),
     subtitle: '${AppConstants.appName} Stable v${AppConstants.appVersion}',
   ),
 ];
 
-const List<_SettingsSearchItem> _kSearchIndex = [
+List<_SettingsSearchItem> get _kSearchIndex => [
   _SettingsSearchItem(
-    title: 'Tema Aplikasi (Terang / Gelap / AMOLED)',
-    keywords: 'tema theme dark light amoled hitam',
+    title: tr('Tema Aplikasi (Terang / Gelap / AMOLED)', 'App theme (Light / Dark / AMOLED)'),
+    keywords: 'tema theme dark light amoled hitam bahasa language english indonesia',
     category: SettingsCategory.appearance,
-    categoryTitle: 'Tampilan',
+    categoryTitle: tr('Tampilan', 'Appearance'),
   ),
   _SettingsSearchItem(
-    title: 'Warna Aksen',
+    title: tr('Warna Aksen', 'Accent color'),
     keywords: 'warna aksen color indigo teal crimson',
     category: SettingsCategory.appearance,
-    categoryTitle: 'Tampilan',
+    categoryTitle: tr('Tampilan', 'Appearance'),
   ),
   _SettingsSearchItem(
-    title: 'Format Tanggal & Waktu',
+    title: tr('Format Tanggal & Waktu', 'Date & time format'),
     keywords: 'tanggal waktu date format relatif',
     category: SettingsCategory.appearance,
-    categoryTitle: 'Tampilan',
+    categoryTitle: tr('Tampilan', 'Appearance'),
   ),
   _SettingsSearchItem(
-    title: 'Kelola Kategori Pustaka',
+    title: tr('Kelola Kategori Pustaka', 'Manage library categories'),
     keywords: 'kategori category pustaka library',
     category: SettingsCategory.library,
-    categoryTitle: 'Pustaka',
+    categoryTitle: tr('Koleksi', 'Library'),
   ),
   _SettingsSearchItem(
-    title: 'Mode Tampilan & Kolom Grid Pustaka',
+    title: tr('Mode Tampilan & Kolom Grid Pustaka', 'Library display mode & grid columns'),
     keywords: 'grid list kolom compact comfortable badge',
     category: SettingsCategory.library,
-    categoryTitle: 'Pustaka',
+    categoryTitle: tr('Koleksi', 'Library'),
   ),
   _SettingsSearchItem(
-    title: 'Pembaruan Global & Filter Berlangsung',
+    title: tr('Pembaruan Global & Filter Berlangsung', 'Global update & ongoing filter'),
     keywords: 'update pembaruan global ongoing berlangsung',
     category: SettingsCategory.library,
-    categoryTitle: 'Pustaka',
+    categoryTitle: tr('Koleksi', 'Library'),
   ),
   _SettingsSearchItem(
-    title: 'Mode Baca Default (Webtoon / Manga RTL / Komik LTR / 2 Halaman)',
+    title: tr('Mode Baca Default (Webtoon / Manga RTL / Komik LTR / 2 Halaman)', 'Default reading mode (Webtoon / Manga RTL / Comic LTR / 2 pages)'),
     keywords: 'reader mode webtoon manga rtl ltr double page',
     category: SettingsCategory.reader,
-    categoryTitle: 'Pembaca',
+    categoryTitle: tr('Pembaca', 'Reader'),
   ),
   _SettingsSearchItem(
-    title: 'Warna Latar Reader & Nomor Halaman',
+    title: tr('Warna Latar Reader & Nomor Halaman', 'Reader background & page number'),
     keywords: 'background latar sepia putih hitam nomor halaman',
     category: SettingsCategory.reader,
-    categoryTitle: 'Pembaca',
+    categoryTitle: tr('Pembaca', 'Reader'),
   ),
   _SettingsSearchItem(
-    title: 'Navigasi Tap Zone, Pramuatan & Lebar Webtoon',
+    title: tr('Navigasi Tap Zone, Pramuatan & Lebar Webtoon', 'Tap zones, preloading & webtoon width'),
     keywords: 'tap zone balik arah invert preload pramuatan lebar width keyboard',
     category: SettingsCategory.reader,
-    categoryTitle: 'Pembaca',
+    categoryTitle: tr('Pembaca', 'Reader'),
   ),
   _SettingsSearchItem(
-    title: 'Antrean Unduhan & Folder Unduhan Offline',
+    title: tr('Antrean Unduhan & Folder Unduhan Offline', 'Download queue & offline download folder'),
     keywords: 'unduhan download queue antrean offline folder',
     category: SettingsCategory.downloads,
-    categoryTitle: 'Unduhan',
+    categoryTitle: tr('Unduhan', 'Downloads'),
   ),
   _SettingsSearchItem(
-    title: 'Hapus Unduhan Otomatis Setelah Selesai Dibaca',
+    title: tr('Hapus Unduhan Otomatis Setelah Selesai Dibaca', 'Auto-delete downloads after reading'),
     keywords: 'hapus otomatis auto delete download selesai baca',
     category: SettingsCategory.downloads,
-    categoryTitle: 'Unduhan',
+    categoryTitle: tr('Unduhan', 'Downloads'),
   ),
   _SettingsSearchItem(
-    title: 'Sinkronisasi Folder Android ↔ Windows',
+    title: tr('Sinkronisasi Folder Android ↔ Windows', 'Android ↔ Windows sync folder'),
     keywords: 'sync sinkronisasi google drive onedrive syncthing snapshot',
     category: SettingsCategory.sync,
-    categoryTitle: 'Sinkronisasi',
+    categoryTitle: tr('Sinkronisasi', 'Sync'),
   ),
   _SettingsSearchItem(
-    title: 'Kelola Repositori Extension & Filter NSFW',
+    title: tr('Kelola Repositori Extension & Filter NSFW', 'Manage extension repositories & NSFW filter'),
     keywords: 'repo repository extension ekstensi nsfw 18+ sumber browse',
     category: SettingsCategory.browse,
-    categoryTitle: 'Jelajahi',
+    categoryTitle: tr('Jelajah', 'Browse'),
   ),
   _SettingsSearchItem(
-    title: 'Backup & Restore (.json)',
+    title: tr('Backup & Restore (.json)', 'Backup & restore (.json)'),
     keywords: 'backup restore cadangan pulihkan json impor ekspor',
     category: SettingsCategory.dataStorage,
-    categoryTitle: 'Data dan penyimpanan',
+    categoryTitle: tr('Data dan penyimpanan', 'Data & storage'),
   ),
   _SettingsSearchItem(
-    title: 'Folder Local Source (.cbz / .zip / Folder)',
+    title: tr('Folder Local Source (.cbz / .zip / Folder)', 'Local source folder (.cbz / .zip / folder)'),
     keywords: 'local source lokal cbz zip folder penyimpanan',
     category: SettingsCategory.dataStorage,
-    categoryTitle: 'Data dan penyimpanan',
+    categoryTitle: tr('Data dan penyimpanan', 'Data & storage'),
   ),
   _SettingsSearchItem(
-    title: 'Bersihkan Cache Gambar & Riwayat Baca',
+    title: tr('Bersihkan Cache Gambar & Riwayat Baca', 'Clear image cache & reading history'),
     keywords: 'cache bersihkan clear riwayat history ruang storage',
     category: SettingsCategory.dataStorage,
-    categoryTitle: 'Data dan penyimpanan',
+    categoryTitle: tr('Data dan penyimpanan', 'Data & storage'),
   ),
   _SettingsSearchItem(
-    title: 'Kunci Aplikasi (PIN)',
+    title: tr('Kunci Aplikasi (PIN)', 'App lock (PIN)'),
     keywords: 'pin kunci lock keamanan security password',
     category: SettingsCategory.security,
-    categoryTitle: 'Keamanan dan privasi',
+    categoryTitle: tr('Keamanan dan privasi', 'Security & privacy'),
   ),
   _SettingsSearchItem(
-    title: 'Mode Incognito & Amankan Layar (Blur)',
+    title: tr('Mode Incognito & Amankan Layar (Blur)', 'Incognito mode & secure screen (blur)'),
     keywords: 'incognito privasi blur amankan layar secure screen',
     category: SettingsCategory.security,
-    categoryTitle: 'Keamanan dan privasi',
+    categoryTitle: tr('Keamanan dan privasi', 'Security & privacy'),
   ),
   _SettingsSearchItem(
     title: 'DNS over HTTPS (DoH)',
     keywords: 'dns doh cloudflare google quad9 adguard isp ssl sertifikat jaringan',
     category: SettingsCategory.advanced,
-    categoryTitle: 'Lanjutan',
+    categoryTitle: tr('Lanjutan', 'Advanced'),
   ),
   _SettingsSearchItem(
-    title: 'Batas RAM Cache Gambar & Optimasi Decode',
+    title: tr('Batas RAM Cache Gambar & Optimasi Decode', 'Image cache RAM limit & decode optimisation'),
     keywords: 'ram memori performa cache gambar downscale decode ringan',
     category: SettingsCategory.advanced,
-    categoryTitle: 'Lanjutan',
+    categoryTitle: tr('Lanjutan', 'Advanced'),
   ),
   _SettingsSearchItem(
-    title: 'Custom User-Agent & Reset Pengaturan',
+    title: tr('Custom User-Agent & Reset Pengaturan', 'Custom User-Agent & reset settings'),
     keywords: 'user agent ua diagnostik sqlite reset default lanjutan',
     category: SettingsCategory.advanced,
-    categoryTitle: 'Lanjutan',
+    categoryTitle: tr('Lanjutan', 'Advanced'),
   ),
   _SettingsSearchItem(
-    title: 'Tentang Lxvoid Aksara, Versi & Shortcut Keyboard',
+    title: tr('Tentang Lxvoid Aksara, Versi & Shortcut Keyboard', 'About Lxvoid Aksara, version & keyboard shortcuts'),
     keywords: 'tentang about versi lisensi shortcut keyboard windows lxvoid aksara',
     category: SettingsCategory.about,
-    categoryTitle: 'Tentang',
+    categoryTitle: tr('Tentang', 'About'),
   ),
 ];
 
@@ -265,6 +267,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Rebuild in place when the app language changes from inside Settings.
+    ref.watch(settingsProvider.select((s) => s.value?.appLanguage));
     final isWide = MediaQuery.sizeOf(context).width >= 860;
 
     return Scaffold(
@@ -272,17 +276,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: _searching
             ? TextField(
                 autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Cari pengaturan (mis. DoH, PIN, RAM, Tema)...',
+                decoration: InputDecoration(
+                  hintText: tr('Cari pengaturan (mis. DoH, PIN, RAM, Tema)...', 'Search settings (e.g. DoH, PIN, RAM, theme)...'),
                   border: InputBorder.none,
                   filled: false,
                 ),
                 onChanged: (v) => setState(() => _searchQuery = v),
               )
-            : const Text('Pengaturan'),
+            : Text(tr('Pengaturan', 'Settings')),
         actions: [
           IconButton(
-            tooltip: _searching ? 'Tutup pencarian' : 'Cari Pengaturan',
+            tooltip: _searching ? tr('Tutup pencarian', 'Close search') : tr('Cari Pengaturan', 'Search settings'),
             icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: () {
               setState(() {
@@ -443,7 +447,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   .withValues(alpha: 0.5),
             ),
             const SizedBox(height: 10),
-            Text('Pengaturan "$q" tidak ditemukan'),
+            Text(tr('Pengaturan "$q" tidak ditemukan', 'No settings found for "$q"')),
           ],
         ),
       );
@@ -484,12 +488,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       setState(() => _selectedCategory = category);
       return;
     }
-    final meta = _kSettingsCategories.firstWhere((c) => c.category == category);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-          appBar: AppBar(title: Text(meta.title)),
-          body: SettingsCategoryBody(category: category),
+        builder: (_) => Consumer(
+          builder: (context, ref, _) {
+            // Title follows a language switch made on this very page.
+            ref.watch(settingsProvider.select((s) => s.value?.appLanguage));
+            final meta = _kSettingsCategories.firstWhere(
+              (c) => c.category == category,
+            );
+            return Scaffold(
+              appBar: AppBar(title: Text(meta.title)),
+              body: SettingsCategoryBody(category: category),
+            );
+          },
         ),
       ),
     );

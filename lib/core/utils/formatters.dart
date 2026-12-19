@@ -2,6 +2,7 @@ import 'package:intl/intl.dart';
 
 import '../../models/enums.dart';
 import 'security_guard.dart';
+import '../l10n/app_language.dart';
 
 class Formatters {
   static DateFormatOption activeDateFormat = DateFormatOption.relative;
@@ -19,26 +20,26 @@ class Formatters {
         return DateFormat('dd MMM yyyy').format(dt);
       case DateFormatOption.relative:
         final diff = DateTime.now().difference(dt);
-        if (diff.inMinutes < 1) return 'Baru saja';
-        if (diff.inHours < 1) return '${diff.inMinutes} mnt lalu';
-        if (diff.inDays < 1) return '${diff.inHours} jam lalu';
-        if (diff.inDays == 1) return 'Kemarin';
-        if (diff.inDays < 7) return '${diff.inDays} hari lalu';
+        if (diff.inMinutes < 1) return tr('Baru saja', 'Just now');
+        if (diff.inHours < 1) return tr('${diff.inMinutes} mnt lalu', '${diff.inMinutes} min ago');
+        if (diff.inDays < 1) return tr('${diff.inHours} jam lalu', '${diff.inHours} h ago');
+        if (diff.inDays == 1) return tr('Kemarin', 'Yesterday');
+        if (diff.inDays < 7) return tr('${diff.inDays} hari lalu', '${diff.inDays} days ago');
         return DateFormat('dd MMM yyyy').format(dt);
     }
   }
 
   static String dateGroupHeader(int millis) {
-    if (millis <= 0) return 'Tanggal Tidak Diketahui';
+    if (millis <= 0) return tr('Tanggal Tidak Diketahui', 'Unknown date');
     final dt = DateTime.fromMillisecondsSinceEpoch(millis);
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final target = DateTime(dt.year, dt.month, dt.day);
     final diffDays = today.difference(target).inDays;
 
-    if (diffDays == 0) return 'Hari Ini';
-    if (diffDays == 1) return 'Kemarin';
-    if (diffDays < 7) return '$diffDays Hari Lalu';
+    if (diffDays == 0) return tr('Hari Ini', 'Today');
+    if (diffDays == 1) return tr('Kemarin', 'Yesterday');
+    if (diffDays < 7) return tr('$diffDays Hari Lalu', '$diffDays days ago');
     return DateFormat('dd MMMM yyyy').format(dt);
   }
 

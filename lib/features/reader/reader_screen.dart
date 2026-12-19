@@ -17,6 +17,7 @@ import '../../models/page_item.dart';
 import '../../providers/app_providers.dart';
 import '../../services/reader_platform_service.dart';
 import 'reader_paging.dart';
+import '../../core/l10n/app_language.dart';
 
 class ReaderScreen extends ConsumerStatefulWidget {
   const ReaderScreen({
@@ -275,7 +276,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             .read(sourceRegistryProvider)
             .getById(widget.manga.sourceId);
         if (source == null) {
-          throw Exception('Extension untuk komik ini sedang tidak aktif.');
+          throw Exception(tr('Extension untuk komik ini sedang tidak aktif.', 'The extension for this comic is disabled.'));
         }
         loaded = await source.fetchChapterPages(chapter);
       }
@@ -553,10 +554,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (page.isLocal && page.localFilePath != null) {
         final lower = page.localFilePath!.toLowerCase();
         if (!lower.endsWith('.avif') && !lower.endsWith('.avis')) {
-          final sizedProvider = ResizeImage.resizeIfNeeded(
-            decodeWidth,
-            null,
+          final sizedProvider = UniversalImage.sizedImageProvider(
             FileImage(File(page.localFilePath!)),
+            width: decodeWidth,
+            height: computeReaderDecodeHeight(decodeWidth),
           );
           precacheImage(sizedProvider, context).catchError((_) {});
         }
@@ -568,6 +569,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           page.imageUrl!,
           headers: page.headers,
           decodeWidth: decodeWidth,
+          decodeHeight: computeReaderDecodeHeight(decodeWidth),
         ).ignore();
       }
     }
@@ -669,8 +671,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           duration: const Duration(seconds: 1),
           content: Text(
             targetIndex < 0
-                ? 'Ini sudah chapter pertama'
-                : 'Ini sudah chapter terakhir',
+                ? tr('Ini sudah chapter pertama', 'This is already the first chapter')
+                : tr('Ini sudah chapter terakhir', 'This is already the last chapter'),
           ),
         ),
       );
@@ -818,7 +820,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Widget _buildReaderContent(AppSettings settings, bool isLightBg) {
     if (_loading) {
       return LoadingStateView(
-        message: 'Memuat ${_currentChapter.name}...',
+        message: tr('Memuat ${_currentChapter.name}...', 'Loading ${_currentChapter.name}...'),
         foregroundColor: isLightBg ? Colors.black87 : Colors.white70,
       );
     }
@@ -835,7 +837,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (_pages.isEmpty) {
       return Center(
         child: Text(
-          'Chapter ini tidak memiliki halaman gambar.',
+          tr('Chapter ini tidak memiliki halaman gambar.', 'This chapter has no image pages.'),
           style: TextStyle(color: isLightBg ? Colors.black87 : Colors.white),
         ),
       );
@@ -1062,15 +1064,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final String headline;
     final String detail;
     if (isEnd) {
-      headline = 'Selesai: ${_currentChapter.name}';
+      headline = tr(
+        'Selesai: ${_currentChapter.name}',
+        'Finished: ${_currentChapter.name}',
+      );
       detail = target != null
-          ? 'Lanjut: ${target.name}'
-          : 'Tidak ada chapter berikutnya.';
+          ? tr('Lanjut: ${target.name}', 'Next: ${target.name}')
+          : tr('Tidak ada chapter berikutnya.', 'No next chapter.');
     } else {
-      headline = 'Awal: ${_currentChapter.name}';
+      headline = tr(
+        'Awal: ${_currentChapter.name}',
+        'Start: ${_currentChapter.name}',
+      );
       detail = target != null
-          ? 'Sebelumnya: ${target.name}'
-          : 'Ini chapter pertama.';
+          ? tr('Sebelumnya: ${target.name}', 'Previous: ${target.name}')
+          : tr('Ini chapter pertama.', 'This is the first chapter.');
     }
 
     final Widget? action = target == null
@@ -1079,7 +1087,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               ? FilledButton.icon(
                   onPressed: () => _goToChapter(_chapterIdx + 1),
                   icon: const Icon(Icons.skip_next_rounded),
-                  label: Text(compact ? 'Lanjut' : 'Lanjut ke ${target.name}'),
+                  label: Text(
+                    compact
+                        ? tr('Lanjut', 'Next')
+                        : tr('Lanjut ke ${target.name}', 'Continue to ${target.name}'),
+                  ),
                 )
               : OutlinedButton.icon(
                   onPressed: () => _goToChapter(_chapterIdx - 1, fromEnd: true),
@@ -1088,7 +1100,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     side: BorderSide(color: muted),
                   ),
                   icon: const Icon(Icons.skip_previous_rounded),
-                  label: Text(compact ? 'Sebelumnya' : 'Chapter sebelumnya'),
+                  label: Text(
+                    compact
+                        ? tr('Sebelumnya', 'Previous')
+                        : tr('Chapter sebelumnya', 'Previous chapter'),
+                  ),
                 ));
 
     final textColumn = Column(
@@ -1129,7 +1145,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               const SizedBox(width: 4),
               Flexible(
                 child: Text(
-                  '$gap chapter tidak tersedia di antaranya',
+                  tr('$gap chapter tidak tersedia di antaranya', '$gap chapters missing in between'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -1209,13 +1225,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               OutlinedButton.icon(
                 onPressed: () => _goToChapter(_chapterIdx - 1),
                 icon: const Icon(Icons.skip_previous_rounded),
-                label: const Text('Chapter Sebelumnya'),
+                label: Text(tr('Chapter Sebelumnya', 'Previous chapter')),
               ),
             if (_chapterIdx < _orderedChapters.length - 1)
               FilledButton.icon(
                 onPressed: () => _goToChapter(_chapterIdx + 1),
                 icon: const Icon(Icons.skip_next_rounded),
-                label: const Text('Chapter Berikutnya'),
+                label: Text(tr('Chapter Berikutnya', 'Next chapter')),
               ),
           ],
         ),
@@ -1229,7 +1245,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       left: 0,
       right: 0,
       child: Material(
-        color: Colors.black.withValues(alpha: 0.78),
+        // Nearly opaque so labels stay readable over bright pages.
+        color: const Color(0xF0101014),
         child: SafeArea(
           bottom: false,
           child: Row(
@@ -1266,7 +1283,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 ),
               ),
               IconButton(
-                tooltip: 'Bookmark Chapter',
+                tooltip: tr('Bookmark Chapter', 'Bookmark chapter'),
                 icon: Icon(
                   _currentChapter.isBookmarked
                       ? Icons.bookmark
@@ -1286,7 +1303,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 },
               ),
               IconButton(
-                tooltip: 'Pengaturan Reader',
+                tooltip: tr('Pengaturan Reader', 'Reader settings'),
                 icon: const Icon(Icons.tune_rounded, color: Colors.white),
                 onPressed: () => _showQuickReaderSettings(context),
               ),
@@ -1305,7 +1322,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       left: 0,
       right: 0,
       child: Material(
-        color: Colors.black.withValues(alpha: 0.78),
+        // Nearly opaque so labels stay readable over bright pages.
+        color: const Color(0xF0101014),
         child: SafeArea(
           top: false,
           child: Padding(
@@ -1317,7 +1335,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   Row(
                     children: [
                       IconButton(
-                        tooltip: 'Chapter Sebelumnya',
+                        tooltip: tr('Chapter Sebelumnya', 'Previous chapter'),
                         icon: const Icon(
                           Icons.skip_previous_rounded,
                           color: Colors.white,
@@ -1347,7 +1365,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         style: const TextStyle(color: Colors.white),
                       ),
                       IconButton(
-                        tooltip: 'Chapter Berikutnya',
+                        tooltip: tr('Chapter Berikutnya', 'Next chapter'),
                         icon: const Icon(
                           Icons.skip_next_rounded,
                           color: Colors.white,
@@ -1414,7 +1432,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: 'Perkecil',
+          tooltip: tr('Perkecil', 'Zoom out'),
           visualDensity: VisualDensity.compact,
           icon: Icon(Icons.zoom_out, color: iconColor, size: 20),
           onPressed: () {
@@ -1442,7 +1460,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           ),
         ),
         IconButton(
-          tooltip: 'Perbesar',
+          tooltip: tr('Perbesar', 'Zoom in'),
           visualDensity: VisualDensity.compact,
           icon: Icon(Icons.zoom_in, color: iconColor, size: 20),
           onPressed: () {
@@ -1465,7 +1483,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: _autoScrolling ? 'Jeda Auto-Scroll (P)' : 'Auto-Scroll (P)',
+          tooltip: _autoScrolling ? tr('Jeda Auto-Scroll (P)', 'Pause auto-scroll (P)') : tr('Auto-Scroll (P)', 'Auto-scroll (P)'),
           constraints: compact
               ? const BoxConstraints(minWidth: 36, minHeight: 36)
               : null,
@@ -1480,7 +1498,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           onPressed: _toggleAutoScroll,
         ),
         IconButton(
-          tooltip: 'Lebih lambat',
+          tooltip: tr('Lebih lambat', 'Slower'),
           visualDensity: VisualDensity.compact,
           constraints: btnConstraints,
           padding: btnPadding,
@@ -1489,12 +1507,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               ? () => _setAutoScrollLevel(_autoScrollLevel - 1)
               : null,
         ),
-        Text(
-          'Kec. $_autoScrollLevel',
-          style: const TextStyle(color: Colors.white70, fontSize: 12),
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              tr('Gulir otomatis', 'Auto-scroll'),
+              style: const TextStyle(color: Colors.white60, fontSize: 9.5),
+            ),
+            Text(
+              tr('Kecepatan $_autoScrollLevel', 'Speed $_autoScrollLevel'),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
         ),
         IconButton(
-          tooltip: 'Lebih cepat',
+          tooltip: tr('Lebih cepat', 'Faster'),
           visualDensity: VisualDensity.compact,
           constraints: btnConstraints,
           padding: btnPadding,
@@ -1532,7 +1563,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'Mode Baca',
+                  tr('Mode Baca', 'Reading mode'),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 8),
@@ -1558,7 +1589,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Warna Latar Reader',
+                  tr('Warna Latar Reader', 'Reader background'),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 8),
@@ -1582,14 +1613,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Filter Malam',
+                  tr('Filter Malam', 'Night filter'),
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
                 const SizedBox(height: 4),
                 _sliderRow(
                   context,
                   icon: Icons.brightness_4_outlined,
-                  label: 'Redup',
+                  label: tr('Redup', 'Dim'),
                   value: _dimPercent,
                   max: 80,
                   onChanged: (v) {
@@ -1601,7 +1632,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 _sliderRow(
                   context,
                   icon: Icons.wb_twilight_rounded,
-                  label: 'Hangat',
+                  label: tr('Hangat', 'Warm'),
                   value: _tintPercent,
                   max: 100,
                   onChanged: (v) {
@@ -1617,7 +1648,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         in AppSettings.readerTintPresets.indexed)
                       ChoiceChip(
                         avatar: CircleAvatar(backgroundColor: Color(color)),
-                        label: Text(const ['Hangat', 'Sepia', 'Merah'][i]),
+                        label: Text(
+                          [tr('Hangat', 'Warm'), 'Sepia', tr('Merah', 'Red')][i],
+                        ),
                         selected: _tintColor == color,
                         onSelected: (_) {
                           setState(() {
@@ -1633,8 +1666,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 const SizedBox(height: 12),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Kartu Transisi Chapter'),
-                  subtitle: const Text('"Selesai Ch. X → Lanjut Ch. Y"'),
+                  title: Text(tr('Kartu Transisi Chapter', 'Chapter transition card')),
+                  subtitle: Text(tr('"Selesai Ch. X → Lanjut Ch. Y"', '"Finished Ch. X → Next Ch. Y"')),
                   value: _transitionsEnabled,
                   onChanged: (v) {
                     setState(() {
@@ -1660,12 +1693,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   _sliderRow(
                     context,
                     icon: Icons.speed_rounded,
-                    label: 'Auto-Scroll',
+                    label: tr('Gulir otomatis', 'Auto-scroll'),
                     value: _autoScrollLevel,
                     min: 1,
                     max: 10,
                     divisions: 9,
-                    valueLabel: 'Kec. $_autoScrollLevel',
+                    valueLabel: tr('Kecepatan $_autoScrollLevel', 'Speed $_autoScrollLevel'),
                     onChanged: (v) {
                       _setAutoScrollLevel(v, persist: false);
                       setSheetState(() {});
@@ -1677,7 +1710,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     children: [
                       const Icon(Icons.zoom_in_rounded, size: 20),
                       const SizedBox(width: 8),
-                      const Expanded(child: Text('Zoom Webtoon')),
+                      Expanded(child: Text(tr('Zoom Webtoon', 'Webtoon zoom'))),
                       _buildWebtoonZoomControls(
                         iconColor: Theme.of(context).colorScheme.onSurface,
                         textColor: Theme.of(context).colorScheme.onSurface,
@@ -1689,7 +1722,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 if (Platform.isAndroid) ...[
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Ganti Halaman dengan Tombol Volume'),
+                    title: Text(tr('Ganti Halaman dengan Tombol Volume', 'Turn pages with volume keys')),
                     value:
                         ref.read(settingsProvider).value?.volumeKeyNavigation ??
                         false,
@@ -1705,7 +1738,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   ),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: const Text('Layar Penuh (Immersive)'),
+                    title: Text(tr('Layar Penuh (Immersive)', 'Full screen (immersive)')),
                     value: _immersiveEnabled,
                     onChanged: (v) {
                       setState(() => _immersiveEnabled = v);
@@ -1726,7 +1759,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                 if (Platform.isWindows) ...[
                   const SizedBox(height: 8),
                   Text(
-                    'Shortcut Windows: Panah / A-D (halaman), W-S (scroll), PageUp/PageDown (chapter), Space/F (HUD), P (auto-scroll), +/- (zoom), Esc (keluar).',
+                    tr('Shortcut Windows: Panah / A-D (halaman), W-S (scroll), PageUp/PageDown (chapter), Space/F (HUD), P (auto-scroll), +/- (zoom), Esc (keluar).', 'Windows shortcuts: arrows / A-D (page), W-S (scroll), PageUp/PageDown (chapter), Space/F (HUD), P (auto-scroll), +/- (zoom), Esc (exit).'),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -1787,6 +1820,16 @@ int? computeReaderDecodeWidth(BuildContext context, {required bool downscale}) {
   return (screenW * dpr).round().clamp(720, 1800);
 }
 
+/// Upper bound for a decoded page's height. Very long webtoon strips (some
+/// sites serve 15 000+ px single images) otherwise become textures of
+/// hundreds of MB and can exceed the GPU's max texture size, which shows up
+/// as stutter, blank pages or the app being killed. Normal pages are far below
+/// this, so they are decoded exactly as before.
+const int kReaderMaxDecodeHeight = 12000;
+
+int? computeReaderDecodeHeight(int? decodeWidth) =>
+    decodeWidth == null ? null : kReaderMaxDecodeHeight;
+
 class _ReaderPageImage extends StatelessWidget {
   const _ReaderPageImage({
     required this.page,
@@ -1805,6 +1848,7 @@ class _ReaderPageImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final decodeWidth = computeReaderDecodeWidth(context, downscale: downscale);
+    final decodeHeight = computeReaderDecodeHeight(decodeWidth);
     final widgetKey = ValueKey(
       '${page.index}_${page.imageUrl ?? page.localFilePath ?? 'mem'}_$retrySeed',
     );
@@ -1815,6 +1859,7 @@ class _ReaderPageImage extends StatelessWidget {
         key: widgetKey,
         fit: fit,
         memCacheWidth: decodeWidth,
+        memCacheHeight: decodeHeight,
         gaplessPlayback: true,
         errorBuilder: (_) => _errorBox(),
       );
@@ -1826,6 +1871,7 @@ class _ReaderPageImage extends StatelessWidget {
         key: widgetKey,
         fit: fit,
         memCacheWidth: decodeWidth,
+        memCacheHeight: decodeHeight,
         gaplessPlayback: true,
         errorBuilder: (_) => _errorBox(),
       );
@@ -1841,6 +1887,7 @@ class _ReaderPageImage extends StatelessWidget {
       headers: page.headers,
       fit: fit,
       memCacheWidth: decodeWidth,
+      memCacheHeight: decodeHeight,
       progressIndicatorBuilder: (context, progress) {
         return SizedBox(
           height: 360,
@@ -1866,7 +1913,7 @@ class _ReaderPageImage extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Gagal memuat halaman ${page.index + 1}',
+            tr('Gagal memuat halaman ${page.index + 1}', 'Failed to load page ${page.index + 1}'),
             style: const TextStyle(color: Colors.white70),
           ),
           const SizedBox(height: 10),
@@ -1877,7 +1924,7 @@ class _ReaderPageImage extends StatelessWidget {
               side: const BorderSide(color: Colors.white38),
             ),
             icon: const Icon(Icons.refresh_rounded, size: 16),
-            label: const Text('Coba Lagi'),
+            label: Text(tr('Coba Lagi', 'Retry')),
           ),
         ],
       ),

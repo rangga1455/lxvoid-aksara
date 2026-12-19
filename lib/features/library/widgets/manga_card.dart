@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/widgets/universal_image.dart';
 import '../../../models/enums.dart';
 import '../../../models/manga.dart';
+import '../../../core/l10n/app_language.dart';
 
 class MangaCoverImage extends StatelessWidget {
   const MangaCoverImage({
@@ -76,7 +77,7 @@ class MangaCoverImage extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            'Gagal muat',
+            tr('Gagal muat', 'Failed to load'),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
@@ -252,7 +253,7 @@ class MangaCard extends StatelessWidget {
                           if (showInLibraryBadge && manga.inLibrary)
                             _badge(
                               context,
-                              label: 'Di Library',
+                              label: tr('Di Koleksi', 'In library'),
                               bg: cs.primary,
                               fg: cs.onPrimary,
                             ),

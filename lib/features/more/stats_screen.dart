@@ -6,6 +6,7 @@ import '../../core/widgets/empty_state.dart';
 import '../../models/enums.dart';
 import '../../models/reading_stats.dart';
 import '../../providers/app_providers.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Reading statistics computed live from SQLite (Library, progress,
 /// downloads, last read title and favourite genres).
@@ -18,17 +19,17 @@ class StatsScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Statistik'),
+        title: Text(tr('Statistik', 'Statistics')),
         actions: [
           IconButton(
-            tooltip: 'Muat ulang',
+            tooltip: tr('Muat ulang', 'Reload'),
             icon: const Icon(Icons.refresh_rounded),
             onPressed: () => ref.invalidate(readingStatsProvider),
           ),
         ],
       ),
       body: statsAsync.when(
-        loading: () => const LoadingStateView(message: 'Menghitung statistik...'),
+        loading: () => LoadingStateView(message: tr('Menghitung statistik...', 'Calculating statistics...')),
         error: (e, _) => ErrorStateView(
           error: e,
           onRetry: () => ref.invalidate(readingStatsProvider),
@@ -52,13 +53,13 @@ class StatsScreen extends ConsumerWidget {
   Widget _buildEmpty(BuildContext context) {
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      children: const [
+      children: [
         SizedBox(height: 64),
         EmptyStateView(
           icon: Icons.insights_rounded,
-          title: 'Belum ada data statistik',
+          title: tr('Belum ada data statistik', 'No statistics yet'),
           message:
-              'Tambahkan komik ke Library dan mulai membaca untuk melihat statistikmu.',
+              tr('Tambahkan komik ke Koleksi dan mulai membaca untuk melihat statistikmu.', 'Add comics to your library and start reading to see your statistics.'),
         ),
       ],
     );
@@ -93,22 +94,22 @@ class StatsScreen extends ConsumerWidget {
             final tiles = [
               _StatTile(
                 icon: Icons.collections_bookmark_outlined,
-                label: 'Di Library',
+                label: tr('Di Koleksi', 'In library'),
                 value: '${stats.libraryCount}',
               ),
               _StatTile(
                 icon: Icons.menu_book_rounded,
-                label: 'Chapter Dibaca',
+                label: tr('Chapter Dibaca', 'Chapters read'),
                 value: '${stats.readChapters}',
               ),
               _StatTile(
                 icon: Icons.pie_chart_outline_rounded,
-                label: 'Selesai',
+                label: tr('Selesai', 'Finished'),
                 value: '${stats.readPercent}%',
               ),
               _StatTile(
                 icon: Icons.download_done_rounded,
-                label: 'Terunduh',
+                label: tr('Terunduh', 'Downloaded'),
                 value: '${stats.downloadedChapters}',
               ),
             ];
@@ -125,7 +126,7 @@ class StatsScreen extends ConsumerWidget {
 
         // ==================== READING PROGRESS ====================
         _SectionCard(
-          title: 'Progres Baca',
+          title: tr('Progres Baca', 'Reading progress'),
           icon: Icons.trending_up_rounded,
           children: [
             Row(
@@ -148,14 +149,18 @@ class StatsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '${stats.readChapters} dari ${stats.totalChapters} chapter di Library sudah dibaca',
+              tr(
+                '${stats.readChapters} dari ${stats.totalChapters} chapter di Koleksi sudah dibaca',
+                '${stats.readChapters} of ${stats.totalChapters} library chapters read',
+              ),
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
             ),
             const SizedBox(height: 4),
             Text(
-              '${stats.startedManga} judul sudah dimulai • '
-              '${stats.finishedManga} judul selesai dibaca • '
-              '${stats.historyManga} judul di riwayat',
+              tr(
+                '${stats.startedManga} judul sudah dimulai • ${stats.finishedManga} judul selesai dibaca • ${stats.historyManga} judul di riwayat',
+                '${stats.startedManga} titles started • ${stats.finishedManga} titles finished • ${stats.historyManga} titles in history',
+              ),
               style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
             ),
           ],
@@ -163,13 +168,13 @@ class StatsScreen extends ConsumerWidget {
 
         // ==================== STATUS ====================
         _SectionCard(
-          title: 'Status Komik di Library',
+          title: tr('Status Komik di Koleksi', 'Library comic status'),
           icon: Icons.flag_outlined,
           children: [
             for (final st in statusOrder)
               if (stats.countFor(st) > 0 || st != MangaStatus.unknown)
                 _BarRow(
-                  label: st == MangaStatus.ongoing ? 'Berjalan' : st.label,
+                  label: st == MangaStatus.ongoing ? tr('Berjalan', 'Ongoing') : st.label,
                   count: stats.countFor(st),
                   fraction: stats.libraryCount == 0
                       ? 0
@@ -182,7 +187,7 @@ class StatsScreen extends ConsumerWidget {
         // ==================== LAST READ ====================
         if (stats.lastRead != null)
           _SectionCard(
-            title: 'Terakhir Dibaca',
+            title: tr('Terakhir Dibaca', 'Last read'),
             icon: Icons.history_rounded,
             children: [
               ListTile(
@@ -210,12 +215,12 @@ class StatsScreen extends ConsumerWidget {
 
         // ==================== GENRES ====================
         _SectionCard(
-          title: 'Genre & Tag Favorit',
+          title: tr('Genre & Tag Favorit', 'Favourite genres & tags'),
           icon: Icons.local_offer_outlined,
           children: [
             if (stats.topGenres.isEmpty)
               Text(
-                'Belum ada data genre. Buka halaman detail komik agar metadatanya tersimpan.',
+                tr('Belum ada data genre. Buka halaman detail komik agar metadatanya tersimpan.', 'No genre data yet. Open comic detail pages so their metadata is saved.'),
                 style: TextStyle(color: cs.onSurfaceVariant, fontSize: 13),
               )
             else

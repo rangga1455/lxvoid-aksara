@@ -182,7 +182,7 @@ void main() {
 
       expect(find.textContaining('Dipin'), findsNothing);
       // Gear only for the Suwayomi-backed source
-      expect(find.byTooltip('Pengaturan Source'), findsOneWidget);
+      expect(find.byTooltip('Pengaturan Sumber'), findsOneWidget);
       expect(find.byTooltip('Pin ke atas'), findsNWidgets(2));
 
       final betaRow = find.ancestor(

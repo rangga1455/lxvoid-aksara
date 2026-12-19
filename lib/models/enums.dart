@@ -1,13 +1,18 @@
-enum ReaderMode {
-  webtoon('webtoon', 'Webtoon (Long Strip)'),
-  mangaRtl('manga_rtl', 'Manga (Kanan ke Kiri)'),
-  comicLtr('comic_ltr', 'Komik (Kiri ke Kanan)'),
-  doublePageRtl('double_rtl', '2 Halaman (Manga RTL)'),
-  doublePageLtr('double_ltr', '2 Halaman (Komik LTR)');
+import '../core/l10n/app_language.dart';
 
-  const ReaderMode(this.code, this.label);
+enum ReaderMode {
+  webtoon('webtoon', 'Webtoon (Long Strip)', 'Webtoon (long strip)'),
+  mangaRtl('manga_rtl', 'Manga (Kanan ke Kiri)', 'Manga (right to left)'),
+  comicLtr('comic_ltr', 'Komik (Kiri ke Kanan)', 'Comic (left to right)'),
+  doublePageRtl('double_rtl', '2 Halaman (Manga RTL)', '2 pages (manga RTL)'),
+  doublePageLtr('double_ltr', '2 Halaman (Komik LTR)', '2 pages (comic LTR)');
+
+  const ReaderMode(this.code, this._labelId, this._labelEn);
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
 
   static ReaderMode fromCode(String? code) {
     return ReaderMode.values.firstWhere(
@@ -18,15 +23,18 @@ enum ReaderMode {
 }
 
 enum MangaStatus {
-  unknown('unknown', 'Tidak Diketahui'),
-  ongoing('ongoing', 'Berlangsung'),
-  completed('completed', 'Tamat'),
-  hiatus('hiatus', 'Hiatus'),
-  cancelled('cancelled', 'Dibatalkan');
+  unknown('unknown', 'Tidak Diketahui', 'Unknown'),
+  ongoing('ongoing', 'Berlangsung', 'Ongoing'),
+  completed('completed', 'Tamat', 'Completed'),
+  hiatus('hiatus', 'Hiatus', 'Hiatus'),
+  cancelled('cancelled', 'Dibatalkan', 'Cancelled');
 
-  const MangaStatus(this.code, this.label);
+  const MangaStatus(this.code, this._labelId, this._labelEn);
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
 
   static MangaStatus fromString(String? raw) {
     final normalized = (raw ?? '').toLowerCase().trim();
@@ -51,13 +59,16 @@ enum MangaStatus {
 }
 
 enum LibraryDisplayMode {
-  compactGrid('compact_grid', 'Compact Grid'),
-  comfortableGrid('comfortable_grid', 'Comfortable Grid'),
-  list('list', 'List');
+  compactGrid('compact_grid', 'Compact Grid', 'Compact grid'),
+  comfortableGrid('comfortable_grid', 'Comfortable Grid', 'Comfortable grid'),
+  list('list', 'List', 'List');
 
-  const LibraryDisplayMode(this.code, this.label);
+  const LibraryDisplayMode(this.code, this._labelId, this._labelEn);
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
 
   static LibraryDisplayMode fromCode(String? code) {
     return LibraryDisplayMode.values.firstWhere(
@@ -68,15 +79,18 @@ enum LibraryDisplayMode {
 }
 
 enum LibrarySortBy {
-  alphabetical('alphabetical', 'Abjad (A-Z)'),
-  lastRead('last_read', 'Terakhir Dibaca'),
-  unreadCount('unread_count', 'Jumlah Belum Dibaca'),
-  dateAdded('date_added', 'Tanggal Ditambahkan'),
-  lastUpdated('last_updated', 'Terakhir Diperbarui');
+  alphabetical('alphabetical', 'Abjad (A-Z)', 'Alphabetical (A-Z)'),
+  lastRead('last_read', 'Terakhir Dibaca', 'Last read'),
+  unreadCount('unread_count', 'Jumlah Belum Dibaca', 'Unread count'),
+  dateAdded('date_added', 'Tanggal Ditambahkan', 'Date added'),
+  lastUpdated('last_updated', 'Terakhir Diperbarui', 'Last updated');
 
-  const LibrarySortBy(this.code, this.label);
+  const LibrarySortBy(this.code, this._labelId, this._labelEn);
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
 
   static LibrarySortBy fromCode(String? code) {
     return LibrarySortBy.values.firstWhere(
@@ -87,14 +101,17 @@ enum LibrarySortBy {
 }
 
 enum AppThemeOption {
-  system('system', 'Ikuti Sistem'),
-  light('light', 'Terang'),
-  dark('dark', 'Gelap'),
-  amoled('amoled', 'AMOLED Hitam Pekat');
+  system('system', 'Ikuti Sistem', 'Follow system'),
+  light('light', 'Terang', 'Light'),
+  dark('dark', 'Gelap', 'Dark'),
+  amoled('amoled', 'AMOLED Hitam Pekat', 'AMOLED pure black');
 
-  const AppThemeOption(this.code, this.label);
+  const AppThemeOption(this.code, this._labelId, this._labelEn);
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
 
   static AppThemeOption fromCode(String? code) {
     return AppThemeOption.values.firstWhere(
@@ -126,14 +143,17 @@ enum AccentOption {
 }
 
 enum ReaderBgOption {
-  black('black', 'Hitam', 0xFF000000),
-  darkGray('dark_gray', 'Abu Gelap', 0xFF18181B),
-  white('white', 'Putih', 0xFFFFFFFF),
-  sepia('sepia', 'Sepia Lembut', 0xFFF4ECD8);
+  black('black', 'Hitam', 'Black', 0xFF000000),
+  darkGray('dark_gray', 'Abu Gelap', 'Dark gray', 0xFF18181B),
+  white('white', 'Putih', 'White', 0xFFFFFFFF),
+  sepia('sepia', 'Sepia Lembut', 'Soft sepia', 0xFFF4ECD8);
 
-  const ReaderBgOption(this.code, this.label, this.colorValue);
+  const ReaderBgOption(this.code, this._labelId, this._labelEn, this.colorValue);
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
   final int colorValue;
 
   static ReaderBgOption fromCode(String? code) {
@@ -192,14 +212,17 @@ enum DohProviderOption {
 }
 
 enum DateFormatOption {
-  relative('relative', 'Relatif (2 jam lalu)'),
-  dmy('dmy', 'DD/MM/YYYY (19/12/2026)'),
-  ymd('ymd', 'YYYY-MM-DD (2026-12-19)'),
-  pretty('pretty', '19 Des 2026');
+  relative('relative', 'Relatif (2 jam lalu)', 'Relative (2 hours ago)'),
+  dmy('dmy', 'DD/MM/YYYY (19/12/2026)', 'DD/MM/YYYY (19/12/2026)'),
+  ymd('ymd', 'YYYY-MM-DD (2026-12-19)', 'YYYY-MM-DD (2026-12-19)'),
+  pretty('pretty', '19 Des 2026', '19 Dec 2026');
 
-  const DateFormatOption(this.code, this.label);
+  const DateFormatOption(this.code, this._labelId, this._labelEn);
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
 
   static DateFormatOption fromCode(String? code) {
     return DateFormatOption.values.firstWhere(

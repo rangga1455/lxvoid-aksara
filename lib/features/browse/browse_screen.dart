@@ -16,6 +16,7 @@ import 'migrate_tab.dart';
 import 'source_browse_screen.dart';
 import 'widgets/extension_language_picker.dart';
 import 'widgets/source_preferences_sheet.dart';
+import '../../core/l10n/app_language.dart';
 
 class BrowseScreen extends ConsumerWidget {
   const BrowseScreen({super.key});
@@ -30,11 +31,13 @@ class BrowseScreen extends ConsumerWidget {
       length: 3,
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('Browse'),
+          title: Text(tr('Jelajah', 'Browse')),
           actions: [
             IconButton(
-              tooltip:
-                  'Atur Bahasa Extension (${LanguageCatalog.summaryLabel(enabledLangs)})',
+              tooltip: tr(
+                'Bahasa komik yang ditampilkan (${LanguageCatalog.summaryLabel(enabledLangs)})',
+                'Comic languages shown (${LanguageCatalog.summaryLabel(enabledLangs)})',
+              ),
               icon: Badge(
                 isLabelVisible: enabledLangs.isNotEmpty,
                 label: Text('${enabledLangs.length}'),
@@ -43,7 +46,7 @@ class BrowseScreen extends ConsumerWidget {
               onPressed: () => showExtensionLanguagePicker(context, ref),
             ),
             IconButton(
-              tooltip: 'Global Search (Cari di semua source)',
+              tooltip: tr('Cari di semua sumber', 'Search all sources'),
               icon: const Icon(Icons.travel_explore_rounded),
               onPressed: () {
                 Navigator.of(context).push(
@@ -55,11 +58,17 @@ class BrowseScreen extends ConsumerWidget {
             ),
             const SizedBox(width: 4),
           ],
-          bottom: const TabBar(
+          bottom: TabBar(
+            // Fixed-width tabs fade out labels that don't fit ("Pasang Sumber"
+            // / "Pindah Sumber" on phones, the end of "Sumber" looked blurred).
+            // Scrollable tabs size to their label, so text is never clipped.
+            isScrollable: true,
+            tabAlignment: TabAlignment.center,
+            labelPadding: const EdgeInsets.symmetric(horizontal: 14),
             tabs: [
-              Tab(text: 'Sources'),
-              Tab(text: 'Extensions'),
-              Tab(text: 'Migrate'),
+              Tab(text: tr('Sumber', 'Sources')),
+              Tab(text: tr('Pasang Sumber', 'Extensions')),
+              Tab(text: tr('Pindah Sumber', 'Migrate')),
             ],
           ),
         ),
@@ -182,7 +191,9 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
     final cs = Theme.of(context).colorScheme;
 
     return installedAsync.when(
-      loading: () => const LoadingStateView(message: 'Memuat daftar source...'),
+      loading: () => LoadingStateView(
+        message: tr('Memuat daftar sumber...', 'Loading sources...'),
+      ),
       error: (err, _) => ErrorStateView(
         error: err,
         onRetry: () => ref.invalidate(installedExtensionsProvider),
@@ -250,11 +261,14 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                     builder: (_, value, _) => TextField(
                       controller: _searchCtrl,
                       decoration: InputDecoration(
-                        hintText: 'Cari source terpasang...',
+                        hintText: tr(
+                          'Cari sumber terpasang...',
+                          'Filter installed sources...',
+                        ),
                         prefixIcon: const Icon(Icons.search_rounded, size: 20),
                         suffixIcon: value.text.isNotEmpty
                             ? IconButton(
-                                tooltip: 'Hapus',
+                                tooltip: tr('Hapus', 'Clear'),
                                 icon: const Icon(Icons.clear_rounded, size: 18),
                                 onPressed: () {
                                   _searchDebouncer.cancel();
@@ -272,7 +286,14 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                _sectionTitle(context, 'Penyimpanan Lokal'),
+                const _GlobalSearchEntry(),
+                const SizedBox(height: 12),
+                if (!(ref.watch(settingsProvider).value?.onboardingDismissed ??
+                    true)) ...[
+                  _GettingStartedCard(hasOnlineSource: allOnlineGroups.isNotEmpty),
+                  const SizedBox(height: 14),
+                ],
+                _sectionTitle(context, tr('Penyimpanan Lokal', 'On this device')),
                 Card(
                   margin: EdgeInsets.zero,
                   child: _SourceTile(source: local),
@@ -286,7 +307,10 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                       Expanded(
                         child: _sectionTitle(
                           context,
-                          'Dipin (${pinnedGroups.length})',
+                          tr(
+                            'Dipin (${pinnedGroups.length})',
+                            'Pinned (${pinnedGroups.length})',
+                          ),
                           noBottomPadding: true,
                         ),
                       ),
@@ -316,7 +340,10 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                     Expanded(
                       child: _sectionTitle(
                         context,
-                        'Source Aktif (${visibleGroups.length})',
+                        tr(
+                          'Sumber Aktif (${visibleGroups.length})',
+                          'Active sources (${visibleGroups.length})',
+                        ),
                         noBottomPadding: true,
                       ),
                     ),
@@ -377,7 +404,10 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            '$hiddenGroupCount source bahasa lain disembunyikan oleh filter bahasa.',
+                            tr(
+                              '$hiddenGroupCount sumber bahasa lain disembunyikan oleh filter bahasa.',
+                              '$hiddenGroupCount sources in other languages are hidden by the language filter.',
+                            ),
                             style: const TextStyle(fontSize: 12.5),
                           ),
                         ),
@@ -387,7 +417,7 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                           ),
                           onPressed: () =>
                               setState(() => _showHiddenLanguages = true),
-                          child: const Text('Tampilkan semua'),
+                          child: Text(tr('Tampilkan semua', 'Show all')),
                         ),
                       ],
                     ),
@@ -401,7 +431,9 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                         visualDensity: VisualDensity.compact,
                       ),
                       icon: const Icon(Icons.filter_alt_off_outlined, size: 16),
-                      label: const Text('Terapkan kembali filter bahasa'),
+                      label: Text(
+                        tr('Terapkan kembali filter bahasa', 'Re-apply language filter'),
+                      ),
                       onPressed: () =>
                           setState(() => _showHiddenLanguages = false),
                     ),
@@ -416,11 +448,17 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                           ? Icons.extension_off_outlined
                           : Icons.translate_rounded,
                       title: allOnlineGroups.isEmpty
-                          ? 'Belum ada extension online aktif'
-                          : 'Tidak ada source yang cocok',
+                          ? tr('Belum ada sumber komik', 'No comic sources yet')
+                          : tr('Tidak ada sumber yang cocok', 'No matching sources'),
                       message: allOnlineGroups.isEmpty
-                          ? 'Buka tab Extensions untuk memasang MangaDex atau source dari repo Mihon.'
-                          : 'Ubah filter bahasa atau kata kunci pencarian.',
+                          ? tr(
+                              'Buka tab "Pasang Sumber" untuk memasang MangaDex atau sumber lain.',
+                              'Open the "Extensions" tab to install MangaDex or another source.',
+                            )
+                          : tr(
+                              'Ubah filter bahasa atau kata kunci pencarian.',
+                              'Change the language filter or search keyword.',
+                            ),
                     ),
                   )
                 else
@@ -657,7 +695,10 @@ class _MultiLangSourceTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           PopupMenuButton<MangaSource>(
-            tooltip: 'Pilih bahasa untuk ${group.displayName}',
+            tooltip: tr(
+              'Pilih bahasa untuk ${group.displayName}',
+              'Choose language for ${group.displayName}',
+            ),
             initialValue: activeSource,
             onSelected: onLanguageChanged,
             itemBuilder: (_) => group.sources.map((src) {
@@ -735,7 +776,7 @@ class _MultiLangSourceTile extends StatelessWidget {
             if (activeSource.supportsLatest)
               TextButton(
                 onPressed: () => _openSource(context, SourceBrowseMode.latest),
-                child: const Text('Terbaru'),
+                child: Text(tr('Terbaru', 'Latest')),
               ),
             ..._sourceActionButtons(
               context,
@@ -747,7 +788,7 @@ class _MultiLangSourceTile extends StatelessWidget {
             const SizedBox(width: 4),
             FilledButton.tonal(
               onPressed: () => _openSource(context, SourceBrowseMode.popular),
-              child: const Text('Buka'),
+              child: Text(tr('Buka', 'Open')),
             ),
           ],
         ],
@@ -780,7 +821,7 @@ Widget _buildSourceOverflowMenu(
 }) {
   final cs = Theme.of(context).colorScheme;
   return PopupMenuButton<_SourceOverflowAction>(
-    tooltip: 'Opsi Source',
+    tooltip: tr('Opsi sumber', 'Source options'),
     icon: const Icon(Icons.more_vert_rounded, size: 20),
     padding: EdgeInsets.zero,
     onSelected: (action) {
@@ -806,7 +847,9 @@ Widget _buildSourceOverflowMenu(
             const SizedBox(width: 10),
             Flexible(
               child: Text(
-                isPinned ? 'Lepas Pin' : 'Pin ke atas',
+                isPinned
+                    ? tr('Lepas Pin', 'Unpin')
+                    : tr('Pin ke atas', 'Pin to top'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -815,7 +858,7 @@ Widget _buildSourceOverflowMenu(
         ),
       ),
       if (_supportsSourceSettings(source))
-        const PopupMenuItem<_SourceOverflowAction>(
+        PopupMenuItem<_SourceOverflowAction>(
           value: _SourceOverflowAction.settings,
           child: Row(
             children: [
@@ -823,7 +866,7 @@ Widget _buildSourceOverflowMenu(
               SizedBox(width: 10),
               Flexible(
                 child: Text(
-                  'Pengaturan Source',
+                  tr('Pengaturan Sumber', 'Source settings'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -832,7 +875,7 @@ Widget _buildSourceOverflowMenu(
           ),
         ),
       if (onOpenLatest != null)
-        const PopupMenuItem<_SourceOverflowAction>(
+        PopupMenuItem<_SourceOverflowAction>(
           value: _SourceOverflowAction.latest,
           child: Row(
             children: [
@@ -840,7 +883,7 @@ Widget _buildSourceOverflowMenu(
               SizedBox(width: 10),
               Flexible(
                 child: Text(
-                  'Buka Terbaru',
+                  tr('Buka Terbaru', 'Open latest'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -888,7 +931,11 @@ void _showSourceActionsSheet(
               isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
               color: isPinned ? cs.primary : null,
             ),
-            title: Text(isPinned ? 'Lepas Pin' : 'Pin ke atas'),
+            title: Text(
+              isPinned
+                  ? tr('Lepas Pin', 'Unpin')
+                  : tr('Pin ke atas', 'Pin to top'),
+            ),
             onTap: () {
               Navigator.pop(sheetCtx);
               onTogglePin();
@@ -898,7 +945,7 @@ void _showSourceActionsSheet(
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               leading: const Icon(Icons.settings_outlined),
-              title: const Text('Pengaturan Source'),
+              title: Text(tr('Pengaturan Sumber', 'Source settings')),
               onTap: () {
                 Navigator.pop(sheetCtx);
                 onOpenSettings(source);
@@ -908,7 +955,7 @@ void _showSourceActionsSheet(
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               leading: const Icon(Icons.new_releases_outlined),
-              title: const Text('Buka Terbaru'),
+              title: Text(tr('Buka Terbaru', 'Open latest')),
               onTap: () {
                 Navigator.pop(sheetCtx);
                 onOpenLatest();
@@ -937,13 +984,15 @@ List<Widget> _sourceActionButtons(
   return [
     if (_supportsSourceSettings(source))
       IconButton(
-        tooltip: 'Pengaturan Source',
+        tooltip: tr('Pengaturan Sumber', 'Source settings'),
         visualDensity: VisualDensity.compact,
         icon: const Icon(Icons.settings_outlined, size: 20),
         onPressed: () => onOpenSettings(source),
       ),
     IconButton(
-      tooltip: isPinned ? 'Lepas Pin' : 'Pin ke atas',
+      tooltip: isPinned
+          ? tr('Lepas Pin', 'Unpin')
+          : tr('Pin ke atas', 'Pin to top'),
       visualDensity: VisualDensity.compact,
       icon: Icon(
         isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
@@ -971,7 +1020,9 @@ class _SourceTile extends StatelessWidget {
   final ValueChanged<MangaSource>? onOpenSettings;
 
   String _cleanSubtitle() {
-    if (source.isLocal) return 'Folder lokal & arsip .cbz / .zip';
+    if (source.isLocal) {
+      return tr('Folder lokal & arsip .cbz / .zip', 'Local folders & .cbz / .zip archives');
+    }
     final langLabel = LanguageCatalog.displayName(source.lang);
     final rawBase = source.baseUrl.trim();
     if (rawBase.isEmpty ||
@@ -1113,7 +1164,7 @@ class _SourceTile extends StatelessWidget {
                     ),
                   );
                 },
-                child: const Text('Terbaru'),
+                child: Text(tr('Terbaru', 'Latest')),
               ),
             FilledButton.tonal(
               onPressed: () {
@@ -1126,7 +1177,7 @@ class _SourceTile extends StatelessWidget {
                   ),
                 );
               },
-              child: const Text('Buka'),
+              child: Text(tr('Buka', 'Open')),
             ),
           ],
         );
@@ -1163,6 +1214,148 @@ class _SourceTile extends StatelessWidget {
                       }
                     : null,
               ),
+    );
+  }
+}
+
+/// Large, labelled entry to the cross-source search — the fastest way for a
+/// new user to find a comic without knowing which source carries it.
+class _GlobalSearchEntry extends StatelessWidget {
+  const _GlobalSearchEntry();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerHigh,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('browse-global-search-entry'),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const GlobalSearchScreen()),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+          child: Row(
+            children: [
+              Icon(Icons.search_rounded, color: cs.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  tr('Cari komik di semua sumber…', 'Search comics in all sources…'),
+                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 15),
+                ),
+              ),
+              Icon(Icons.travel_explore_rounded, color: cs.onSurfaceVariant),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// First-run guide: the three steps from an empty app to reading a comic.
+class _GettingStartedCard extends ConsumerWidget {
+  const _GettingStartedCard({required this.hasOnlineSource});
+
+  final bool hasOnlineSource;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    final steps = <(IconData, String)>[
+      (
+        Icons.extension_rounded,
+        tr(
+          'Pasang sumber komik di tab "Pasang Sumber" (misalnya MangaDex).',
+          'Install a comic source in the "Extensions" tab (e.g. MangaDex).',
+        ),
+      ),
+      (
+        Icons.search_rounded,
+        tr(
+          'Cari judul lewat kolom pencarian di atas, atau buka salah satu sumber.',
+          'Search for a title with the box above, or open one of the sources.',
+        ),
+      ),
+      (
+        Icons.favorite_rounded,
+        tr(
+          'Tekan "Tambah ke Koleksi" supaya komiknya muncul di tab Koleksi.',
+          'Tap "Add to Library" so the comic shows up in the Library tab.',
+        ),
+      ),
+    ];
+
+    return Material(
+      key: const ValueKey('browse-getting-started'),
+      color: cs.primaryContainer.withValues(alpha: 0.55),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 6, 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.waving_hand_rounded, size: 20, color: cs.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr('Mulai di sini', 'Start here'),
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: tr('Tutup panduan', 'Close guide'),
+                  icon: const Icon(Icons.close_rounded, size: 20),
+                  onPressed: () => ref
+                      .read(settingsProvider.notifier)
+                      .updateSettings((s) => s.copyWith(onboardingDismissed: true)),
+                ),
+              ],
+            ),
+            for (var i = 0; i < steps.length; i++)
+              Padding(
+                padding: const EdgeInsets.only(top: 6, right: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    CircleAvatar(
+                      radius: 11,
+                      backgroundColor: cs.primary,
+                      child: Text(
+                        '${i + 1}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: cs.onPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(steps[i].$2, style: const TextStyle(height: 1.35)),
+                    ),
+                  ],
+                ),
+              ),
+            if (!hasOnlineSource)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: FilledButton.icon(
+                  icon: const Icon(Icons.extension_rounded, size: 18),
+                  label: Text(tr('Pasang sumber sekarang', 'Install a source now')),
+                  onPressed: () => DefaultTabController.of(context).animateTo(1),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }

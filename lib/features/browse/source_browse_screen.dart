@@ -17,6 +17,7 @@ import '../../providers/app_providers.dart';
 import '../detail/manga_detail_screen.dart';
 import '../library/widgets/manga_card.dart';
 import 'widgets/source_filter_sheet.dart';
+import '../../core/l10n/app_language.dart';
 
 enum SourceBrowseMode { popular, latest, search, filtered }
 
@@ -457,14 +458,14 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
         final info = FriendlyError.describe(e);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Gagal memuat filter: ${info.title}'),
+            content: Text(tr('Gagal memuat filter: ${info.title}', 'Failed to load filters: ${info.title}')),
             persist: false,
             showCloseIcon: true,
             action: SnackBarAction(
-              label: 'Lihat detail',
+              label: tr('Lihat detail', 'View details'),
               onPressed: () => FriendlyError.showDetailDialog(
                 context,
-                title: 'Detail Error Filter',
+                title: tr('Detail Error Filter', 'Filter error details'),
                 technicalDetail: info.technicalDetail,
               ),
             ),
@@ -508,7 +509,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
   Future<void> _importLocalArchive() async {
     if (widget.source is! LocalSource) return;
     final picked = await FilePicker.pickFiles(
-      dialogTitle: 'Pilih File Komik (.cbz / .zip)',
+      dialogTitle: tr('Pilih File Komik (.cbz / .zip)', 'Choose comic files (.cbz / .zip)'),
       type: FileType.custom,
       allowedExtensions: const ['cbz', 'zip'],
     );
@@ -527,7 +528,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
     }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$copied arsip berhasil diimpor ke Local Source')),
+      SnackBar(content: Text(tr('$copied arsip berhasil diimpor ke Local Source', '$copied archives imported to Local Source'))),
     );
     _filtersLoaded = false;
     _load(reset: true);
@@ -549,7 +550,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
                 autofocus: true,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
-                  hintText: 'Cari di ${widget.source.name}...',
+                  hintText: tr('Cari di ${widget.source.name}...', 'Search ${widget.source.name}...'),
                   border: InputBorder.none,
                   focusedBorder: InputBorder.none,
                   filled: false,
@@ -564,7 +565,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
             : Text(widget.source.name),
         actions: [
           IconButton(
-            tooltip: _showSearchBar ? 'Tutup pencarian' : 'Cari',
+            tooltip: _showSearchBar ? tr('Tutup pencarian', 'Close search') : tr('Cari', 'Search'),
             icon: Icon(_showSearchBar ? Icons.close : Icons.search_rounded),
             onPressed: () {
               setState(() {
@@ -585,7 +586,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
           ),
           if (widget.source.supportsFilters)
             IconButton(
-              tooltip: 'Filter Genre, Urutan & Lainnya',
+              tooltip: tr('Filter Genre, Urutan & Lainnya', 'Genre, sort & other filters'),
               icon: _loadingFilters
                   ? const SizedBox(
                       width: 18,
@@ -601,7 +602,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
             ),
           if (widget.source.isLocal)
             IconButton(
-              tooltip: 'Impor file .cbz / .zip ke Local Source',
+              tooltip: tr('Impor file .cbz / .zip ke Local Source', 'Import .cbz / .zip files to Local Source'),
               icon: const Icon(Icons.upload_file_outlined),
               onPressed: _importLocalArchive,
             ),
@@ -614,7 +615,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
             child: Row(
               children: [
                 ChoiceChip(
-                  label: const Text('Populer'),
+                  label: Text(tr('Populer', 'Popular')),
                   selected: _mode == SourceBrowseMode.popular,
                   visualDensity: VisualDensity.compact,
                   onSelected: (_) {
@@ -625,7 +626,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
                 const SizedBox(width: 8),
                 if (widget.source.supportsLatest)
                   ChoiceChip(
-                    label: const Text('Terbaru'),
+                    label: Text(tr('Terbaru', 'Latest')),
                     selected: _mode == SourceBrowseMode.latest,
                     visualDensity: VisualDensity.compact,
                     onSelected: (_) {
@@ -664,7 +665,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
                   TextButton.icon(
                     onPressed: _importLocalArchive,
                     icon: const Icon(Icons.add, size: 18),
-                    label: const Text('Impor'),
+                    label: Text(tr('Impor', 'Import')),
                   ),
                 ],
               ],
@@ -815,7 +816,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
             const SizedBox(width: 6),
           ],
           ActionChip(
-            label: const Text('Reset Semua', style: TextStyle(fontSize: 11.5)),
+            label: Text(tr('Reset Semua', 'Reset all'), style: TextStyle(fontSize: 11.5)),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             onPressed: _resetFilters,
@@ -827,7 +828,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
 
   Widget _buildBody(Set<String> libraryIds) {
     if (_items.isEmpty && _loading) {
-      return LoadingStateView(message: 'Memuat dari ${widget.source.name}...');
+      return LoadingStateView(message: tr('Memuat dari ${widget.source.name}...', 'Loading from ${widget.source.name}...'));
     }
     if (_items.isEmpty && _error != null) {
       return ErrorStateView(
@@ -841,15 +842,15 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
             ? Icons.folder_open_rounded
             : Icons.search_off_rounded,
         title: widget.source.isLocal
-            ? 'Folder Local Source masih kosong'
-            : 'Tidak ada hasil ditemukan',
+            ? tr('Folder Local Source masih kosong', 'Local Source folder is empty')
+            : tr('Tidak ada hasil ditemukan', 'No results found'),
         message: widget.source.isLocal
-            ? 'Impor file .cbz/.zip atau letakkan folder komik di folder Local Source.'
-            : 'Coba ubah filter, kata kunci lain, atau ganti tab Populer/Terbaru.',
+            ? tr('Impor file .cbz/.zip atau letakkan folder komik di folder Local Source.', 'Import .cbz/.zip files or put comic folders in the Local Source folder.')
+            : tr('Coba ubah filter, kata kunci lain, atau ganti tab Populer/Terbaru.', 'Try other filters or keywords, or switch between Popular/Latest.'),
         action: _hasActiveFilters
             ? FilledButton.tonal(
                 onPressed: _resetFilters,
-                child: const Text('Reset Filter'),
+                child: Text(tr('Reset Filter', 'Reset filters')),
               )
             : null,
       );

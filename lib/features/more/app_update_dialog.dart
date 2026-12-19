@@ -13,6 +13,7 @@ import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
 import '../../services/app_update_platform_service.dart';
 import '../../services/app_update_service.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Checks GitHub Releases for a newer Lxvoid Aksara version and opens the
 /// Material 3 update dialog when available.
@@ -50,7 +51,7 @@ Future<void> checkAndPromptAppUpdate(
       if (manual) {
         showAppSnackBar(
           context,
-          '${AppConstants.appName} v${result.currentVersion} sudah versi terbaru.',
+          tr('${AppConstants.appName} v${result.currentVersion} sudah versi terbaru.', '${AppConstants.appName} v${result.currentVersion} is up to date.'),
         );
       }
       return;
@@ -59,7 +60,7 @@ Future<void> checkAndPromptAppUpdate(
       if (manual) {
         showAppSnackBar(
           context,
-          'Belum ada rilis publik baru (terpasang v${result.currentVersion}).',
+          tr('Belum ada rilis publik baru (terpasang v${result.currentVersion}).', 'No new public release yet (installed v${result.currentVersion}).'),
         );
       }
       return;
@@ -68,7 +69,7 @@ Future<void> checkAndPromptAppUpdate(
       if (manual) {
         showAppSnackBar(
           context,
-          'Gagal memeriksa pembaruan. Periksa koneksi internet lalu coba lagi.',
+          tr('Gagal memeriksa pembaruan. Periksa koneksi internet lalu coba lagi.', 'Could not check for updates. Check your internet connection and try again.'),
         );
       }
       return;
@@ -151,7 +152,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       _received = 0;
       _total = apk.sizeBytes;
       _errorText = null;
-      _statusNote = 'Mengunduh ${apk.name}...';
+      _statusNote = tr('Mengunduh ${apk.name}...', 'Downloading ${apk.name}...');
       _cancelToken = token;
     });
 
@@ -171,7 +172,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       setState(() {
         _downloading = false;
         _downloadedApk = file;
-        _statusNote = 'Unduhan selesai. Membuka installer Android...';
+        _statusNote = tr('Unduhan selesai. Membuka installer Android...', 'Download complete. Opening the Android installer...');
       });
       await _triggerInstall(file);
     } on DioException catch (e) {
@@ -179,19 +180,19 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
       if (CancelToken.isCancel(e)) {
         setState(() {
           _downloading = false;
-          _statusNote = 'Unduhan dibatalkan.';
+          _statusNote = tr('Unduhan dibatalkan.', 'Download cancelled.');
         });
       } else {
         setState(() {
           _downloading = false;
-          _errorText = 'Gagal mengunduh APK. Periksa koneksi lalu coba lagi.';
+          _errorText = tr('Gagal mengunduh APK. Periksa koneksi lalu coba lagi.', 'APK download failed. Check your connection and try again.');
         });
       }
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _downloading = false;
-        _errorText = 'Gagal menyiapkan pembaruan: $e';
+        _errorText = tr('Gagal menyiapkan pembaruan: $e', 'Failed to prepare the update: $e');
       });
     }
   }
@@ -227,7 +228,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
 
     return AlertDialog(
       icon: Icon(Icons.system_update_rounded, color: cs.primary, size: 32),
-      title: const Text('Pembaruan Tersedia'),
+      title: Text(tr('Pembaruan Tersedia', 'Update available')),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: SingleChildScrollView(
@@ -259,7 +260,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
               if (widget.release.changelog.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Catatan Rilis',
+                  tr('Catatan Rilis', 'Release notes'),
                   style: Theme.of(context).textTheme.labelLarge?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -281,7 +282,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                 Text(
                   _total > 0
                       ? '${Formatters.formatBytes(_received)} / ${Formatters.formatBytes(_total)}'
-                      : 'Mengunduh...',
+                      : tr('Mengunduh...', 'Downloading...'),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: cs.onSurfaceVariant,
                       ),
@@ -316,7 +317,7 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
             alignment: Alignment.centerRight,
             child: TextButton(
               onPressed: () => _cancelToken?.cancel('user cancelled'),
-              child: const Text('Batalkan'),
+              child: Text(tr('Batalkan', 'Cancel')),
             ),
           )
         else
@@ -334,10 +335,10 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                 ),
                 label: Text(
                   _downloadedApk != null
-                      ? 'Pasang Sekarang'
+                      ? tr('Pasang Sekarang', 'Install now')
                       : canDirectInstall
-                          ? 'Unduh & Pasang'
-                          : 'Buka Rilis',
+                          ? tr('Unduh & Pasang', 'Download & install')
+                          : tr('Buka Rilis', 'Open release'),
                 ),
               ),
               const SizedBox(height: 4),
@@ -349,13 +350,13 @@ class _AppUpdateDialogState extends State<_AppUpdateDialog> {
                         widget.onSkipVersion();
                         Navigator.of(context).pop();
                       },
-                      child: const Text('Lewati Versi Ini'),
+                      child: Text(tr('Lewati Versi Ini', 'Skip this version')),
                     ),
                   ),
                   Expanded(
                     child: TextButton(
                       onPressed: () => Navigator.of(context).pop(),
-                      child: const Text('Nanti'),
+                      child: Text(tr('Nanti', 'Later')),
                     ),
                   ),
                 ],

@@ -25,6 +25,8 @@ import '../browse/source_browse_screen.dart';
 import '../library/widgets/manga_card.dart';
 import '../reader/reader_screen.dart';
 import 'manga_sources_screen.dart';
+import '../../core/l10n/app_language.dart';
+import '../../core/widgets/gated_network_thumbnail.dart';
 
 enum _ChapterFilter { all, unread, downloaded, bookmarked }
 
@@ -132,7 +134,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       ),
     );
     if (migrated == null || !mounted) return;
-    showAppSnackBar(context, 'Dipindahkan ke source baru.');
+    showAppSnackBar(context, tr('Dipindahkan ke source baru.', 'Moved to the new source.'));
     await Navigator.of(context).pushReplacement(
       MaterialPageRoute<void>(
         builder: (_) => MangaDetailScreen(manga: migrated),
@@ -147,7 +149,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         setState(() {
           _loading = false;
           _error =
-              'Extension untuk source "${_manga.sourceId}" sedang tidak aktif.';
+              tr('Extension untuk source "${_manga.sourceId}" sedang tidak aktif.', 'The extension for source "${_manga.sourceId}" is disabled.');
         });
       }
       return;
@@ -257,7 +259,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       } else {
         final source = ref.read(sourceRegistryProvider).getById(_manga.sourceId);
         if (source == null) {
-          throw Exception('Extension source tidak aktif.');
+          throw Exception(tr('Extension source tidak aktif.', 'Source extension is disabled.'));
         }
         pages = await source.fetchChapterPages(chapter);
       }
@@ -299,8 +301,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
   }) {
     if (source == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Extension source sedang tidak aktif.'),
+        SnackBar(
+          content: Text(tr('Extension source sedang tidak aktif.', 'The source extension is disabled.')),
         ),
       );
       return;
@@ -327,7 +329,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       await _reloadLocalOnly();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Dihapus dari Library')),
+        SnackBar(content: Text(tr('Dihapus dari Koleksi', 'Removed from library'))),
       );
       return;
     }
@@ -339,7 +341,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       await _reloadLocalOnly();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ditambahkan ke Library')),
+        SnackBar(content: Text(tr('Ditambahkan ke Koleksi', 'Added to library'))),
       );
       return;
     }
@@ -352,7 +354,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     await _reloadLocalOnly();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Ditambahkan ke Library')),
+      SnackBar(content: Text(tr('Ditambahkan ke Koleksi', 'Added to library'))),
     );
   }
 
@@ -371,7 +373,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     await _reloadLocalOnly();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Kategori Library diperbarui')),
+      SnackBar(content: Text(tr('Kategori Koleksi diperbarui', 'Library categories updated'))),
     );
   }
 
@@ -386,7 +388,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) => AlertDialog(
-          title: const Text('Pilih Kategori'),
+          title: Text(tr('Pilih Kategori', 'Choose category')),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -410,14 +412,14 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(
                 ctx,
                 selected.isEmpty ? [1] : selected.toList(),
               ),
-              child: const Text('Simpan'),
+              child: Text(tr('Simpan', 'Save')),
             ),
           ],
         ),
@@ -429,7 +431,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final chosen = await showDialog<String>(
       context: context,
       builder: (ctx) => SimpleDialog(
-        title: const Text('Mode Baca Khusus Judul Ini'),
+        title: Text(tr('Mode Baca Khusus Judul Ini', 'Reading mode for this title')),
         children: [
           SimpleDialogOption(
             onPressed: () => Navigator.pop(ctx, 'default'),
@@ -440,7 +442,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     ? Icons.radio_button_checked
                     : Icons.radio_button_off,
               ),
-              title: const Text('Ikuti Pengaturan Default'),
+              title: Text(tr('Ikuti Pengaturan Default', 'Follow default setting')),
             ),
           ),
           ...ReaderMode.values.map(
@@ -493,8 +495,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       SnackBar(
         content: Text(
           url.isNotEmpty
-              ? 'Judul & tautan disalin ke clipboard'
-              : 'Judul "${_manga.title}" disalin ke clipboard',
+              ? tr('Judul & tautan disalin ke clipboard', 'Title & link copied')
+              : tr('Judul "${_manga.title}" disalin ke clipboard', 'Title "${_manga.title}" copied'),
         ),
       ),
     );
@@ -579,8 +581,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final targets = count < 0 ? unread : unread.take(count).toList();
     if (targets.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Semua chapter belum dibaca sudah terunduh.'),
+        SnackBar(
+          content: Text(tr('Semua chapter belum dibaca sudah terunduh.', 'All unread chapters are already downloaded.')),
         ),
       );
       return;
@@ -591,7 +593,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('${targets.length} chapter masuk antrean unduhan'),
+        content: Text(tr('${targets.length} chapter masuk antrean unduhan', '${targets.length} chapters added to download queue')),
       ),
     );
   }
@@ -628,7 +630,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final picked = await showDialog<Chapter>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Pilih Chapter untuk Preview'),
+        title: Text(tr('Pilih Chapter untuk Preview', 'Choose a chapter to preview')),
         content: SizedBox(
           width: 420,
           height: 440,
@@ -652,7 +654,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                subtitle: ch.totalPages > 0 ? Text('${ch.totalPages} hal') : null,
+                subtitle: ch.totalPages > 0 ? Text(tr('${ch.totalPages} hal', '${ch.totalPages} pages')) : null,
                 onTap: () => Navigator.pop(ctx, ch),
               );
             },
@@ -661,7 +663,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
+            child: Text(tr('Tutup', 'Close')),
           ),
         ],
       ),
@@ -692,7 +694,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     if (source != null) {
       return LanguageCatalog.displayName(source.lang);
     }
-    return 'Tidak diketahui';
+    return tr('Tidak diketahui', 'Unknown');
   }
 
   String _resolveRatingLabel(
@@ -700,8 +702,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     MangaSource? source,
   ) {
     if (meta.rating.isNotEmpty) return meta.rating;
-    if (source != null && source.isNsfw) return '18+ (Dewasa)';
-    return 'Belum ada rating';
+    if (source != null && source.isNsfw) return tr('18+ (Dewasa)', '18+ (Adult)');
+    return tr('Belum ada rating', 'No rating yet');
   }
 
   @override
@@ -841,8 +843,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                       alignment: Alignment.center,
                                       child: Tooltip(
                                         message: _isSheetMinimized
-                                            ? 'Buka panel chapter & preview'
-                                            : 'Minimize panel ke bawah',
+                                            ? tr('Buka panel chapter & preview', 'Open chapter panel')
+                                            : tr('Minimize panel ke bawah', 'Minimise panel'),
                                         child: Container(
                                           width: 44,
                                           height: 4.5,
@@ -908,10 +910,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         icon: const Icon(Icons.close),
         onPressed: () => setState(() => _selectedChapterIds.clear()),
       ),
-      title: Text('${_selectedChapterIds.length} dipilih'),
+      title: Text(tr('${_selectedChapterIds.length} dipilih', '${_selectedChapterIds.length} selected')),
       actions: [
         IconButton(
-          tooltip: 'Pilih Semua',
+          tooltip: tr('Pilih Semua', 'Select all'),
           icon: const Icon(Icons.select_all),
           onPressed: () {
             setState(() {
@@ -920,7 +922,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           },
         ),
         IconButton(
-          tooltip: 'Tandai Sudah Dibaca',
+          tooltip: tr('Tandai Sudah Dibaca', 'Mark read'),
           icon: const Icon(Icons.done_all),
           onPressed: () async {
             await ref
@@ -931,7 +933,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           },
         ),
         IconButton(
-          tooltip: 'Tandai Belum Dibaca',
+          tooltip: tr('Tandai Belum Dibaca', 'Mark unread'),
           icon: const Icon(Icons.remove_done),
           onPressed: () async {
             await ref
@@ -943,7 +945,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         ),
         if (source != null && !source.isLocal)
           IconButton(
-            tooltip: 'Unduh Terpilih',
+            tooltip: tr('Unduh Terpilih', 'Download selected'),
             icon: const Icon(Icons.download_outlined),
             onPressed: () {
               final dl = ref.read(downloadServiceProvider);
@@ -957,7 +959,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               ScaffoldMessenger.of(context).showSnackBar(
                 SnackBar(
                   content: Text(
-                    '${selectedList.length} chapter masuk antrean unduhan',
+                    tr('${selectedList.length} chapter masuk antrean unduhan', '${selectedList.length} chapters added to download queue'),
                   ),
                 ),
               );
@@ -981,9 +983,11 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final ratingLabel = _resolveRatingLabel(parsedMeta, source);
     final unreadCount = _chapters.where((c) => !c.isRead).length;
     final chapterCountLabel = _chapters.isEmpty
-        ? (_loading ? 'Memuat...' : '0 Bab')
-        : '${_chapters.length} Bab'
-            '${unreadCount > 0 && unreadCount < _chapters.length ? ' • $unreadCount belum dibaca' : ''}';
+        ? (_loading ? tr('Memuat...', 'Loading...') : tr('0 Bab', '0 chapters'))
+        : tr('${_chapters.length} Bab', '${_chapters.length} chapters') +
+            (unreadCount > 0 && unreadCount < _chapters.length
+                ? tr(' • $unreadCount belum dibaca', ' • $unreadCount unread')
+                : '');
 
     final allGenres = _manga.genres;
     final visibleGenres =
@@ -1042,51 +1046,43 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     child: Row(
                       children: [
                         IconButton(
-                          tooltip: 'Kembali',
+                          tooltip: tr('Kembali', 'Back'),
                           icon: const Icon(Icons.arrow_back_rounded),
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
                         const Spacer(),
-                        if (source != null && !source.isLocal)
-                          IconButton(
-                            tooltip: 'Sumber Lain (bandingkan semua source)',
-                            icon: const Icon(Icons.travel_explore_rounded),
-                            onPressed: () => _openOtherSources(
-                              parsedMeta.originalTitle,
-                            ),
-                          ),
                         IconButton(
-                          tooltip: 'Bagikan / Salin tautan',
+                          tooltip: tr('Bagikan / Salin tautan', 'Share / copy link'),
                           icon: const Icon(Icons.share_outlined),
                           onPressed: () => _shareManga(source),
                         ),
                         if (source != null && !source.isLocal)
                           PopupMenuButton<int>(
-                            tooltip: 'Unduh Chapter',
+                            tooltip: tr('Unduh Chapter', 'Download chapters'),
                             icon: const Icon(Icons.download_outlined),
                             onSelected: (count) =>
                                 _enqueueQuickDownload(source, count),
-                            itemBuilder: (_) => const [
+                            itemBuilder: (_) => [
                               PopupMenuItem(
                                 value: 1,
-                                child: Text('Unduh 1 chapter berikutnya'),
+                                child: Text(tr('Unduh 1 chapter berikutnya', 'Download next chapter')),
                               ),
                               PopupMenuItem(
                                 value: 5,
-                                child: Text('Unduh 5 chapter berikutnya'),
+                                child: Text(tr('Unduh 5 chapter berikutnya', 'Download next 5 chapters')),
                               ),
                               PopupMenuItem(
                                 value: 10,
-                                child: Text('Unduh 10 chapter berikutnya'),
+                                child: Text(tr('Unduh 10 chapter berikutnya', 'Download next 10 chapters')),
                               ),
                               PopupMenuItem(
                                 value: -1,
-                                child: Text('Unduh semua belum dibaca'),
+                                child: Text(tr('Unduh semua belum dibaca', 'Download all unread')),
                               ),
                             ],
                           ),
                         PopupMenuButton<String>(
-                          tooltip: 'Menu lainnya',
+                          tooltip: tr('Menu lainnya', 'More options'),
                           icon: const Icon(Icons.more_vert_rounded),
                           onSelected: (action) async {
                             switch (action) {
@@ -1115,43 +1111,43 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                             }
                           },
                           itemBuilder: (_) => [
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'refresh',
                               child: ListTile(
                                 dense: true,
                                 contentPadding: EdgeInsets.zero,
                                 leading: Icon(Icons.refresh_rounded),
-                                title: Text('Refresh dari Source'),
+                                title: Text(tr('Refresh dari Source', 'Refresh from source')),
                               ),
                             ),
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'reader_mode',
                               child: ListTile(
                                 dense: true,
                                 contentPadding: EdgeInsets.zero,
                                 leading:
                                     Icon(Icons.chrome_reader_mode_outlined),
-                                title: Text('Mode Baca Khusus'),
+                                title: Text(tr('Mode Baca Khusus', 'Reading mode override')),
                               ),
                             ),
                             if (source != null && !source.isLocal)
-                              const PopupMenuItem(
+                              PopupMenuItem(
                                 value: 'browser',
                                 child: ListTile(
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
                                   leading: Icon(Icons.open_in_new_rounded),
-                                  title: Text('Buka di Browser'),
+                                  title: Text(tr('Buka di Browser', 'Open in browser')),
                                 ),
                               ),
                             const PopupMenuDivider(),
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'mark_all_read',
-                              child: Text('Tandai semua sudah dibaca'),
+                              child: Text(tr('Tandai semua sudah dibaca', 'Mark all read')),
                             ),
-                            const PopupMenuItem(
+                            PopupMenuItem(
                               value: 'mark_all_unread',
-                              child: Text('Tandai semua belum dibaca'),
+                              child: Text(tr('Tandai semua belum dibaca', 'Mark all unread')),
                             ),
                           ],
                         ),
@@ -1206,8 +1202,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                   );
                                   if (!context.mounted) return;
                                   ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text('Judul disalin'),
+                                    SnackBar(
+                                      content: Text(tr('Judul disalin', 'Title copied')),
                                     ),
                                   );
                                 },
@@ -1240,13 +1236,13 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                         content: Text(
-                                          'Judul ori disalin: ${parsedMeta.originalTitle}',
+                                          tr('Judul ori disalin: ${parsedMeta.originalTitle}', 'Original title copied: ${parsedMeta.originalTitle}'),
                                         ),
                                         persist: false,
                                         showCloseIcon: true,
                                         action: source != null
                                             ? SnackBarAction(
-                                                label: 'Cari',
+                                                label: tr('Cari', 'Search'),
                                                 onPressed: () =>
                                                     _openSourceWithPreset(
                                                   source,
@@ -1275,6 +1271,26 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                               ],
                               const SizedBox(height: 12),
                               _buildSplitFavoriteButton(context),
+                              if (source != null && !source.isLocal) ...[
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  key: const ValueKey('detail-other-sources'),
+                                  style: OutlinedButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                  ),
+                                  icon: const Icon(
+                                    Icons.travel_explore_rounded,
+                                    size: 18,
+                                  ),
+                                  label: Text(tr('Sumber Lain', 'Other sources')),
+                                  onPressed: () => _openOtherSources(
+                                    parsedMeta.originalTitle,
+                                  ),
+                                ),
+                              ],
                               if (_manga.readerModeOverride != null) ...[
                                 const SizedBox(height: 8),
                                 Chip(
@@ -1295,6 +1311,19 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       ],
                     ),
                   ),
+
+                  if (!_loading &&
+                      _error == null &&
+                      _chapters.isEmpty &&
+                      source != null &&
+                      !source.isLocal)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: _NoChaptersNotice(
+                        onSearchOtherSources: () =>
+                            _openOtherSources(parsedMeta.originalTitle),
+                      ),
+                    ),
 
                   // ==================== INTERACTIVE METADATA INFO CARD ====================
                   Padding(
@@ -1317,7 +1346,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           // 1. Sumber (Source) -> Tap opens SourceBrowseScreen
                           _buildInteractiveMetaRow(
                             context,
-                            label: 'Sumber',
+                            label: tr('Sumber', 'Source'),
                             onTap: () => _openSourceWithPreset(source),
                             valueWidget: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1356,7 +1385,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           // 2. Pengarang -> Tap searches/filters by Author
                           _buildInteractiveMetaRow(
                             context,
-                            label: 'Pengarang',
+                            label: tr('Pengarang', 'Author'),
                             onTap: _manga.author.trim().isNotEmpty
                                 ? () => _openSourceWithPreset(
                                       source,
@@ -1387,7 +1416,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           // 3. Terjemahan (Language)
                           _buildInteractiveMetaRow(
                             context,
-                            label: 'Terjemahan',
+                            label: tr('Terjemahan', 'Translation'),
                             onTap: () => _openSourceWithPreset(source),
                             valueWidget: Row(
                               mainAxisSize: MainAxisSize.min,
@@ -1485,7 +1514,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           // 6. Bab (Total Chapters) -> Tap expands chapter list sheet
                           _buildInteractiveMetaRow(
                             context,
-                            label: 'Bab',
+                            label: tr('Bab', 'Chapters'),
                             onTap: () {
                               setState(() {
                                 _viewMode = _DetailViewMode.chapters;
@@ -1534,8 +1563,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                         padding: const EdgeInsets.only(top: 4),
                                         child: Text(
                                           _synopsisExpanded
-                                              ? 'Tutup deskripsi'
-                                              : 'Lihat selengkapnya',
+                                              ? tr('Tutup deskripsi', 'Collapse description')
+                                              : tr('Lihat selengkapnya', 'Read more'),
                                           style: TextStyle(
                                             fontSize: 12,
                                             fontWeight: FontWeight.w600,
@@ -1599,8 +1628,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                     ActionChip(
                                       label: Text(
                                         _showAllTags
-                                            ? 'Lebih sedikit'
-                                            : '+${allGenres.length - 20} tag lainnya',
+                                            ? tr('Lebih sedikit', 'Show less')
+                                            : tr('+${allGenres.length - 20} tag lainnya', '+${allGenres.length - 20} more tags'),
                                         style: const TextStyle(fontSize: 11.5),
                                       ),
                                       visualDensity: VisualDensity.compact,
@@ -1722,7 +1751,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                         const SizedBox(width: 7),
                         Flexible(
                           child: Text(
-                            inLib ? 'Di Library' : 'Favoritkan ini',
+                            inLib ? tr('Di Koleksi', 'In Library') : tr('Tambah ke Koleksi', 'Add to Library'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -1774,9 +1803,11 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       required _DetailViewMode mode,
       required IconData icon,
       required String tooltip,
+      required String label,
       bool showDot = false,
     }) {
       final active = !_isSheetMinimized && _viewMode == mode;
+      final color = active ? cs.onSurface : cs.onSurfaceVariant;
       return Tooltip(
         message: tooltip,
         child: Material(
@@ -1786,8 +1817,9 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
             borderRadius: BorderRadius.circular(12),
             onTap: () => _switchViewMode(mode),
             child: Container(
-              width: 44,
-              height: 44,
+              constraints: const BoxConstraints(minWidth: 52),
+              height: 48,
+              padding: const EdgeInsets.symmetric(horizontal: 6),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
@@ -1797,14 +1829,25 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       )
                     : null,
               ),
-              child: Badge(
-                isLabelVisible: showDot && !active,
-                smallSize: 7,
-                child: Icon(
-                  icon,
-                  size: 22,
-                  color: active ? cs.onSurface : cs.onSurfaceVariant,
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Badge(
+                    isLabelVisible: showDot && !active,
+                    smallSize: 7,
+                    child: Icon(icon, size: 20, color: color),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                      color: color,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1815,34 +1858,53 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final firstChapter =
         _chapters.isEmpty ? null : _chaptersInReadingOrder().first;
     final readLabel = resumeChapter != null && resumeChapter.lastPageRead > 0
-        ? 'Lanjut'
-        : 'Baca';
+        ? tr('Lanjut', 'Continue')
+        : tr('Baca', 'Read');
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Row(
         children: [
+          // The labelled mode buttons shrink to fit on narrow phones instead
+          // of pushing the Read button off screen.
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
           modeButton(
             mode: _DetailViewMode.chapters,
             icon: Icons.format_list_bulleted_rounded,
-            tooltip: 'Daftar Chapter',
+            tooltip: tr('Daftar Chapter', 'Chapter list'),
+            label: tr('Chapter', 'Chapters'),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           modeButton(
             mode: _DetailViewMode.pagePreview,
             icon: Icons.grid_view_rounded,
-            tooltip: 'Preview Halaman Chapter (Grid)',
+            tooltip: tr('Preview Halaman Chapter (Grid)', 'Page preview (grid)'),
+            label: tr('Halaman', 'Pages'),
           ),
-          const SizedBox(width: 6),
+          const SizedBox(width: 4),
           modeButton(
             mode: _DetailViewMode.bookmarks,
             icon: hasBookmarks
                 ? Icons.bookmark_rounded
                 : Icons.bookmark_border_rounded,
-            tooltip: 'Chapter Di-bookmark',
+            tooltip: tr('Chapter Di-bookmark', 'Bookmarked chapters'),
+            label: tr('Bookmark', 'Bookmarks'),
             showDot: hasBookmarks,
           ),
-          const Spacer(),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
           Material(
             color: resumeChapter != null
                 ? cs.primaryContainer
@@ -1882,7 +1944,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     color: cs.surface.withValues(alpha: 0.45),
                   ),
                   PopupMenuButton<String>(
-                    tooltip: 'Opsi Baca',
+                    tooltip: tr('Opsi Baca', 'Reading options'),
                     enabled: _chapters.isNotEmpty,
                     borderRadius: const BorderRadius.horizontal(
                       right: Radius.circular(24),
@@ -1905,22 +1967,22 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       if (firstChapter != null)
                         PopupMenuItem(
                           value: 'first',
-                          child: Text('Mulai dari ${firstChapter.name}'),
+                          child: Text(tr('Mulai dari ${firstChapter.name}', 'Start from ${firstChapter.name}')),
                         ),
                       if (_chapters.isNotEmpty)
                         PopupMenuItem(
                           value: 'latest',
                           child: Text(
-                            'Buka terbaru (${_chaptersInReadingOrder().last.name})',
+                            tr('Buka terbaru (${_chaptersInReadingOrder().last.name})', 'Open latest (${_chaptersInReadingOrder().last.name})'),
                           ),
                         ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'preview',
-                        child: Text('Preview halaman grid'),
+                        child: Text(tr('Preview halaman grid', 'Page preview grid')),
                       ),
-                      const PopupMenuItem(
+                      PopupMenuItem(
                         value: 'mode',
-                        child: Text('Ubah mode baca (Webtoon/RTL/LTR)'),
+                        child: Text(tr('Ubah mode baca (Webtoon/RTL/LTR)', 'Change reading mode (Webtoon/RTL/LTR)')),
                       ),
                     ],
                     child: Padding(
@@ -2010,11 +2072,46 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                   const SizedBox(height: 8),
                   Text(
                     _viewMode == _DetailViewMode.bookmarks
-                        ? 'Belum ada chapter yang di-bookmark'
-                        : 'Tidak ada chapter yang sesuai filter.',
+                        ? tr(
+                            'Belum ada chapter yang di-bookmark',
+                            'No bookmarked chapters yet',
+                          )
+                        : _chapters.isEmpty
+                            ? tr(
+                                'Sumber ini belum punya chapter untuk komik ini.',
+                                'This source has no chapters for this comic.',
+                              )
+                            : tr(
+                                'Tidak ada chapter yang cocok dengan filter.',
+                                'No chapters match the filter.',
+                              ),
                     style: const TextStyle(fontWeight: FontWeight.w600),
                     textAlign: TextAlign.center,
                   ),
+                  if (_viewMode != _DetailViewMode.bookmarks &&
+                      _chapters.isEmpty &&
+                      source != null &&
+                      !source.isLocal) ...[
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                      label: Text(
+                        tr('Cari di sumber lain', 'Search other sources'),
+                      ),
+                      onPressed: () => _openOtherSources(
+                        MangaMetadataParser.parse(_manga).originalTitle,
+                      ),
+                    ),
+                  ] else if (_viewMode != _DetailViewMode.bookmarks &&
+                      _chapters.isNotEmpty &&
+                      _filter != _ChapterFilter.all) ...[
+                    const SizedBox(height: 8),
+                    TextButton(
+                      onPressed: () =>
+                          setState(() => _filter = _ChapterFilter.all),
+                      child: Text(tr('Tampilkan semua chapter', 'Show all chapters')),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -2041,10 +2138,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final activeChapter = _resolvePreviewChapter();
 
     if (activeChapter == null) {
-      return const [
+      return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: Center(child: Text('Belum ada chapter untuk di-preview.')),
+          child: Center(child: Text(tr('Belum ada chapter untuk di-preview.', 'No chapters to preview yet.'))),
         ),
       ];
     }
@@ -2093,7 +2190,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           if (pages != null) ...[
                             const SizedBox(width: 8),
                             Text(
-                              '${pages.length} hal',
+                              tr('${pages.length} hal', '${pages.length} pages'),
                               style: TextStyle(
                                 fontSize: 12,
                                 color: cs.onSurfaceVariant,
@@ -2106,7 +2203,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'Chapter sebelumnya',
+                  tooltip: tr('Chapter sebelumnya', 'Previous chapter'),
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.chevron_left_rounded),
                   onPressed: prevChapter == null
@@ -2114,7 +2211,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       : () => _loadPreviewPagesFor(prevChapter),
                 ),
                 IconButton(
-                  tooltip: 'Chapter berikutnya',
+                  tooltip: tr('Chapter berikutnya', 'Next chapter'),
                   visualDensity: VisualDensity.compact,
                   icon: const Icon(Icons.chevron_right_rounded),
                   onPressed: nextChapter == null
@@ -2126,7 +2223,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           ),
         ),
         if (_loadingPreviewPages)
-          const SliverFillRemaining(
+          SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
               child: Column(
@@ -2134,7 +2231,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 children: [
                   CircularProgressIndicator(),
                   SizedBox(height: 10),
-                  Text('Memuat preview halaman chapter...'),
+                  Text(tr('Memuat preview halaman chapter...', 'Loading page preview...')),
                 ],
               ),
             ),
@@ -2153,7 +2250,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
             hasScrollBody: false,
             child: Center(
               child: Text(
-                'Tidak ada halaman tersedia untuk chapter ini.',
+                tr('Tidak ada halaman tersedia untuk chapter ini.', 'No pages available for this chapter.'),
                 style: TextStyle(color: cs.onSurfaceVariant),
               ),
             ),
@@ -2166,6 +2263,14 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 final cols = constraints.crossAxisExtent < 520
                     ? 5
                     : (constraints.crossAxisExtent / 115).floor().clamp(5, 8);
+                // Decode thumbnails at the tile's real pixel size instead of a
+                // fixed width, and cap the height so long webtoon strips don't
+                // turn into giant textures (the main source of jank here).
+                final dpr = MediaQuery.devicePixelRatioOf(context);
+                final tileWidth =
+                    (constraints.crossAxisExtent - 8 * (cols - 1)) / cols;
+                final decodeWidth = (tileWidth * dpr).ceil().clamp(64, 360);
+                final decodeHeight = decodeWidth * 8;
                 return SliverGrid.builder(
                   itemCount: pages.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
@@ -2185,6 +2290,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       displayNumber: pageIdx + 1,
                       isLastRead: isLastRead,
                       defaultHeaders: headers,
+                      decodeWidth: decodeWidth,
+                      decodeHeight: decodeHeight,
                     );
                   },
                 );
@@ -2201,6 +2308,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     required int displayNumber,
     required bool isLastRead,
     required Map<String, String> defaultHeaders,
+    required int decodeWidth,
+    required int decodeHeight,
   }) {
     final cs = Theme.of(context).colorScheme;
     final reqHeaders = page.headers.isNotEmpty ? page.headers : defaultHeaders;
@@ -2210,22 +2319,27 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       imageWidget = UniversalImage.memory(
         page.memoryBytes!,
         fit: BoxFit.cover,
-        memCacheWidth: 260,
+        memCacheWidth: decodeWidth,
+        memCacheHeight: decodeHeight,
         errorBuilder: (_) => _pageErrorBox(cs),
       );
     } else if (page.localFilePath != null && page.localFilePath!.isNotEmpty) {
       imageWidget = UniversalImage.file(
         File(page.localFilePath!),
         fit: BoxFit.cover,
-        memCacheWidth: 260,
+        memCacheWidth: decodeWidth,
+        memCacheHeight: decodeHeight,
         errorBuilder: (_) => _pageErrorBox(cs),
       );
     } else if (page.imageUrl != null && page.imageUrl!.startsWith('http')) {
-      imageWidget = UniversalImage.network(
-        page.imageUrl!,
+      // Loaded a few at a time (see ThumbnailLoadPool) so a 40-page chapter
+      // doesn't download and decode everything in the same instant.
+      imageWidget = GatedNetworkThumbnail(
+        key: ValueKey(page.imageUrl),
+        url: page.imageUrl!,
         headers: reqHeaders,
-        memCacheWidth: 260,
-        fit: BoxFit.cover,
+        decodeWidth: decodeWidth,
+        decodeHeight: decodeHeight,
         placeholder: (_) => Container(
           color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
         ),
@@ -2244,7 +2358,9 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            imageWidget,
+            // Each tile repaints on its own when its image arrives, instead of
+            // dragging the whole grid into the repaint.
+            RepaintBoundary(child: imageWidget),
             if (isLastRead)
               DecoratedBox(
                 decoration: BoxDecoration(
@@ -2306,7 +2422,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       child: Row(
         children: [
           Text(
-            isBookmarks ? '$count Bookmark' : '$count Chapter',
+            isBookmarks ? tr('$count Bookmark', '$count bookmarks') : tr('$count Chapter', '$count chapters'),
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -2314,32 +2430,32 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           const Spacer(),
           if (!isBookmarks)
             PopupMenuButton<_ChapterFilter>(
-              tooltip: 'Filter Chapter',
+              tooltip: tr('Filter Chapter', 'Filter chapters'),
               initialValue: _filter,
               icon: Badge(
                 isLabelVisible: _filter != _ChapterFilter.all,
                 child: const Icon(Icons.filter_list_rounded, size: 20),
               ),
               onSelected: (f) => setState(() => _filter = f),
-              itemBuilder: (_) => const [
-                PopupMenuItem(value: _ChapterFilter.all, child: Text('Semua')),
+              itemBuilder: (_) => [
+                PopupMenuItem(value: _ChapterFilter.all, child: Text(tr('Semua', 'All'))),
                 PopupMenuItem(
                   value: _ChapterFilter.unread,
-                  child: Text('Belum Dibaca'),
+                  child: Text(tr('Belum Dibaca', 'Unread')),
                 ),
                 PopupMenuItem(
                   value: _ChapterFilter.downloaded,
-                  child: Text('Terunduh'),
+                  child: Text(tr('Terunduh', 'Downloaded')),
                 ),
                 PopupMenuItem(
                   value: _ChapterFilter.bookmarked,
-                  child: Text('Di-bookmark'),
+                  child: Text(tr('Di-bookmark', 'Bookmarked')),
                 ),
               ],
             ),
           IconButton(
             tooltip:
-                _sortDescending ? 'Urutkan Terlama dulu' : 'Urutkan Terbaru dulu',
+                _sortDescending ? tr('Urutkan Terlama dulu', 'Sort oldest first') : tr('Urutkan Terbaru dulu', 'Sort newest first'),
             icon: Icon(
               _sortDescending
                   ? Icons.arrow_downward_rounded
@@ -2365,7 +2481,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
 
     final subtitleParts = <String>[
       if (ch.uploadedAt > 0) Formatters.relativeTime(ch.uploadedAt),
-      if (ch.lastPageRead > 0 && !isRead) 'Hal ${ch.lastPageRead + 1}',
+      if (ch.lastPageRead > 0 && !isRead) tr('Hal ${ch.lastPageRead + 1}', 'Page ${ch.lastPageRead + 1}'),
       if (ch.scanlator.isNotEmpty) ch.scanlator,
     ];
 
@@ -2422,38 +2538,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          IconButton(
-            tooltip: 'Preview Halaman Chapter ini',
-            icon: const Icon(Icons.grid_view_outlined, size: 19),
-            onPressed: () {
-              setState(() {
-                _previewChapterId = ch.id;
-                _viewMode = _DetailViewMode.pagePreview;
-              });
-              if (_isSheetMinimized) {
-                _animateSheetTo(0.60);
-              }
-              _loadPreviewPagesFor(ch);
-            },
-          ),
-          IconButton(
-            tooltip: ch.isBookmarked ? 'Hapus Bookmark' : 'Bookmark Chapter',
-            icon: Icon(
-              ch.isBookmarked ? Icons.bookmark : Icons.bookmark_border,
-              size: 20,
-              color: ch.isBookmarked ? cs.primary : null,
-            ),
-            onPressed: () async {
-              await ref
-                  .read(databaseProvider)
-                  .toggleChapterBookmark(ch.id, !ch.isBookmarked);
-              await _reloadLocalOnly();
-            },
-          ),
           if (source != null && !source.isLocal)
             ch.isDownloaded
                 ? IconButton(
-                    tooltip: 'Hapus Unduhan',
+                    tooltip: tr('Hapus Unduhan', 'Delete download'),
                     icon: Icon(Icons.download_done_rounded, color: cs.tertiary),
                     onPressed: () async {
                       await ref
@@ -2463,7 +2551,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     },
                   )
                 : IconButton(
-                    tooltip: 'Unduh Offline',
+                    tooltip: tr('Unduh Offline', 'Download for offline'),
                     icon: const Icon(Icons.download_outlined),
                     onPressed: () {
                       ref.read(downloadServiceProvider).enqueueChapter(
@@ -2473,12 +2561,130 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           );
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Mengunduh ${ch.name}...'),
+                          content: Text(
+                            tr('Mengunduh ${ch.name}...', 'Downloading ${ch.name}...'),
+                          ),
                         ),
                       );
                     },
                   ),
+          PopupMenuButton<String>(
+            tooltip: tr('Opsi chapter', 'Chapter options'),
+            icon: const Icon(Icons.more_vert_rounded, size: 20),
+            onSelected: (action) async {
+              if (action == 'preview') {
+                setState(() {
+                  _previewChapterId = ch.id;
+                  _viewMode = _DetailViewMode.pagePreview;
+                });
+                if (_isSheetMinimized) {
+                  _animateSheetTo(0.60);
+                }
+                _loadPreviewPagesFor(ch);
+              } else if (action == 'bookmark') {
+                await ref
+                    .read(databaseProvider)
+                    .toggleChapterBookmark(ch.id, !ch.isBookmarked);
+                await _reloadLocalOnly();
+              } else if (action == 'select') {
+                setState(() => _selectedChapterIds.add(ch.id));
+              }
+            },
+            itemBuilder: (_) => [
+              PopupMenuItem(
+                value: 'preview',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.grid_view_rounded),
+                  title: Text(tr('Lihat halaman (preview)', 'Preview pages')),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'bookmark',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    ch.isBookmarked
+                        ? Icons.bookmark_remove_outlined
+                        : Icons.bookmark_add_outlined,
+                  ),
+                  title: Text(
+                    ch.isBookmarked
+                        ? tr('Hapus bookmark', 'Remove bookmark')
+                        : tr('Bookmark chapter ini', 'Bookmark this chapter'),
+                  ),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'select',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.checklist_rounded),
+                  title: Text(tr('Pilih beberapa chapter', 'Select chapters')),
+                ),
+              ),
+            ],
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Shown under the cover when the current source returned no chapters
+/// (e.g. licensed titles removed from MangaDex), so the reader isn't left at
+/// a dead end and gets a one-tap way to find the comic elsewhere.
+class _NoChaptersNotice extends StatelessWidget {
+  const _NoChaptersNotice({required this.onSearchOtherSources});
+
+  final VoidCallback onSearchOtherSources;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      key: const ValueKey('detail-no-chapters-notice'),
+      color: cs.errorContainer.withValues(alpha: 0.35),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.info_outline_rounded, size: 20, color: cs.error),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    tr(
+                      'Sumber ini belum punya chapter untuk komik ini',
+                      'This source has no chapters for this comic',
+                    ),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              tr(
+                'Biasanya karena chapternya dihapus atau belum diterjemahkan. Coba cari judul yang sama di sumber lain.',
+                'Usually the chapters were removed or not translated yet. Try finding the same title in another source.',
+              ),
+              style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              icon: const Icon(Icons.travel_explore_rounded, size: 18),
+              label: Text(tr('Cari di sumber lain', 'Search other sources')),
+              onPressed: onSearchOtherSources,
+            ),
+          ],
+        ),
       ),
     );
   }

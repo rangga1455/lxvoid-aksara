@@ -12,6 +12,7 @@ import '../detail/manga_detail_screen.dart';
 import '../library/widgets/manga_card.dart';
 import 'global_search_filters.dart';
 import 'source_browse_screen.dart';
+import '../../core/l10n/app_language.dart';
 
 class _SourceSearchResult {
   const _SourceSearchResult({
@@ -140,7 +141,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
       // Without a title and without matching filters there is nothing to ask.
       return _SourceSearchResult(
         source: source,
-        note: 'Source ini tidak punya filter genre/status yang cocok.',
+        note: tr('Sumber ini tidak punya filter genre/status yang cocok.', 'This source has no matching genre/status filter.'),
       );
     }
 
@@ -165,9 +166,9 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     if (usedSourceFilters && missing.isEmpty) {
       note = null;
     } else if (usedSourceFilters) {
-      note = 'Sebagian genre tidak ada di filter source; disaring dari hasil.';
+      note = tr('Sebagian genre tidak ada di filter source; disaring dari hasil.', 'Some genres are not in the source filter; results are filtered instead.');
     } else {
-      note = 'Filter disaring dari hasil pencarian judul.';
+      note = tr('Filter disaring dari hasil pencarian judul.', 'Filters applied to the title search results.');
     }
 
     return _SourceSearchResult(source: source, items: items, note: note);
@@ -250,8 +251,8 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
           controller: _controller,
           autofocus: widget.initialQuery.isEmpty,
           textInputAction: TextInputAction.search,
-          decoration: const InputDecoration(
-            hintText: 'Cari judul di semua source aktif...',
+          decoration: InputDecoration(
+            hintText: tr('Cari judul di semua sumber aktif...', 'Search titles in all active sources...'),
             border: InputBorder.none,
             filled: false,
           ),
@@ -259,7 +260,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
         ),
         actions: [
           IconButton(
-            tooltip: 'Filter (genre, status, bahasa)',
+            tooltip: tr('Filter (genre, status, bahasa)', 'Filter (genre, status, language)'),
             onPressed: _openFilterSheet,
             icon: Badge(
               isLabelVisible: _options.activeCount > 0,
@@ -268,7 +269,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Cari',
+            tooltip: tr('Cari', 'Search'),
             icon: const Icon(Icons.search),
             onPressed: () => _runGlobalSearch(_controller.text),
           ),
@@ -293,8 +294,8 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                   Expanded(
                     child: Text(
                       loadingCount > 0
-                          ? 'Mencari di ${_results.length} source... ($loadingCount tersisa)'
-                          : '$withResults dari ${_results.length} source punya hasil',
+                          ? tr('Mencari di ${_results.length} sumber... ($loadingCount tersisa)', 'Searching ${_results.length} sources... ($loadingCount left)')
+                          : tr('$withResults dari ${_results.length} sumber punya hasil', '$withResults of ${_results.length} sources have results'),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: cs.onSurfaceVariant,
                           ),
@@ -310,8 +311,8 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                       padding: const EdgeInsets.all(24),
                       child: Text(
                         _results.isEmpty
-                            ? 'Ketik judul komik, atau pilih genre lewat tombol filter, lalu cari di semua extension aktif.'
-                            : 'Tidak ada source yang memberi hasil.',
+                            ? tr('Ketik judul komik, atau pilih genre lewat tombol filter, lalu cari di semua extension aktif.', 'Type a comic title, or pick genres with the filter button, then search all active extensions.')
+                            : tr('Tidak ada sumber yang memberi hasil.', 'No source returned results.'),
                         textAlign: TextAlign.center,
                       ),
                     ),
@@ -348,14 +349,14 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
           subtitle: Text(
             [
               r.source.lang.toUpperCase(),
-              if (!r.isLoading && r.items.isNotEmpty) '${r.items.length} hasil',
+              if (!r.isLoading && r.items.isNotEmpty) tr('${r.items.length} hasil', '${r.items.length} results'),
               if (r.note != null) r.note!,
             ].join(' · '),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
           trailing: IconButton(
-            tooltip: 'Buka di source',
+            tooltip: tr('Buka di sumber', 'Open in source'),
             icon: const Icon(Icons.arrow_forward),
             onPressed: () {
               Navigator.of(context).push(
@@ -386,9 +387,9 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             ),
           )
         else if (r.items.isEmpty)
-          const Padding(
+          Padding(
             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text('Tidak ada hasil.'),
+            child: Text(tr('Tidak ada hasil.', 'No results.')),
           )
         else
           SizedBox(
@@ -475,7 +476,7 @@ class _ActiveFilterBar extends StatelessWidget {
         ),
       if (options.hideEmptySources)
         InputChip(
-          label: const Text('Hanya yang ada hasil'),
+          label: Text(tr('Hanya yang ada hasil', 'Only with results')),
           onDeleted: () =>
               onChanged(options.copyWith(hideEmptySources: false)),
         ),
@@ -490,7 +491,7 @@ class _ActiveFilterBar extends StatelessWidget {
           for (final c in chips) ...[c, const SizedBox(width: 6)],
           ActionChip(
             avatar: const Icon(Icons.edit_rounded, size: 16),
-            label: const Text('Ubah'),
+            label: Text(tr('Ubah', 'Change')),
             onPressed: onEdit,
           ),
         ],
@@ -537,7 +538,7 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    'Filter Global Search',
+                    tr('Filter Pencarian Global', 'Global search filters'),
                     style: theme.textTheme.titleMedium
                         ?.copyWith(fontWeight: FontWeight.w700),
                   ),
@@ -546,7 +547,7 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
                   onPressed: () => setState(
                     () => _options = const GlobalSearchOptions(),
                   ),
-                  child: const Text('Reset'),
+                  child: Text('Reset'),
                 ),
               ],
             ),
@@ -571,10 +572,10 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
                 ),
                 if (widget.languages.length > 1) ...[
                   const SizedBox(height: 18),
-                  Text('Bahasa source', style: theme.textTheme.labelLarge),
+                  Text(tr('Bahasa sumber', 'Source language'), style: theme.textTheme.labelLarge),
                   const SizedBox(height: 4),
                   Text(
-                    'Kosongkan untuk mencari di semua bahasa.',
+                    tr('Kosongkan untuk mencari di semua bahasa.', 'Leave empty to search all languages.'),
                     style: theme.textTheme.bodySmall
                         ?.copyWith(color: cs.onSurfaceVariant),
                   ),
@@ -602,7 +603,7 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Sembunyikan source tanpa hasil'),
+                  title: Text(tr('Sembunyikan sumber tanpa hasil', 'Hide sources without results')),
                   value: _options.hideEmptySources,
                   onChanged: (v) => setState(
                     () => _options = _options.copyWith(hideEmptySources: v),
@@ -615,7 +616,7 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
                       child: Text('Genre', style: theme.textTheme.labelLarge),
                     ),
                     Text(
-                      'Ketuk: sertakan, ketuk lagi: kecualikan',
+                      tr('Ketuk: sertakan, ketuk lagi: kecualikan', 'Tap: include, tap again: exclude'),
                       style: theme.textTheme.bodySmall
                           ?.copyWith(color: cs.onSurfaceVariant),
                     ),
@@ -623,10 +624,10 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
                 ),
                 const SizedBox(height: 8),
                 TextField(
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     isDense: true,
                     prefixIcon: Icon(Icons.search_rounded, size: 20),
-                    hintText: 'Cari genre...',
+                    hintText: tr('Cari genre...', 'Search genres...'),
                   ),
                   onChanged: (v) => setState(() => _genreQuery = v),
                 ),
@@ -670,7 +671,7 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
                 child: FilledButton.icon(
                   onPressed: () => Navigator.of(context).pop(_options),
                   icon: const Icon(Icons.search_rounded),
-                  label: const Text('Terapkan & Cari'),
+                  label: Text(tr('Terapkan & Cari', 'Apply & search')),
                 ),
               ),
             ),

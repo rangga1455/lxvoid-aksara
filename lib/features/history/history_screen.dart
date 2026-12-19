@@ -9,6 +9,7 @@ import '../../providers/app_providers.dart';
 import '../detail/manga_detail_screen.dart';
 import '../library/widgets/manga_card.dart';
 import '../reader/reader_screen.dart';
+import '../../core/l10n/app_language.dart';
 
 class HistoryScreen extends ConsumerStatefulWidget {
   const HistoryScreen({super.key});
@@ -51,17 +52,17 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         title: _searching
             ? TextField(
                 autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Cari riwayat baca...',
+                decoration: InputDecoration(
+                  hintText: tr('Cari riwayat baca...', 'Search reading history...'),
                   border: InputBorder.none,
                   filled: false,
                 ),
                 onChanged: _onQueryChanged,
               )
-            : const Text('History'),
+            : Text(tr('Riwayat', 'History')),
         actions: [
           IconButton(
-            tooltip: _searching ? 'Tutup pencarian' : 'Cari Riwayat',
+            tooltip: _searching ? tr('Tutup pencarian', 'Close search') : tr('Cari Riwayat', 'Search history'),
             icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: () {
               _searchDebouncer.cancel();
@@ -72,14 +73,14 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             },
           ),
           IconButton(
-            tooltip: 'Bersihkan Semua Riwayat',
+            tooltip: tr('Bersihkan Semua Riwayat', 'Clear all history'),
             icon: const Icon(Icons.delete_sweep_outlined),
             onPressed: () => _confirmClearHistory(context),
           ),
         ],
       ),
       body: historyAsync.when(
-        loading: () => const LoadingStateView(message: 'Memuat riwayat...'),
+        loading: () => LoadingStateView(message: tr('Memuat riwayat...', 'Loading history...')),
         error: (err, _) => ErrorStateView(
           error: err,
           onRetry: () => ref.invalidate(historyProvider),
@@ -100,18 +101,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             return EmptyStateView(
               icon: q.isEmpty ? Icons.history_rounded : Icons.search_off_rounded,
               title: q.isEmpty
-                  ? 'Belum ada riwayat baca'
-                  : 'Tidak ditemukan di riwayat',
+                  ? tr('Belum ada riwayat baca', 'No reading history yet')
+                  : tr('Tidak ditemukan di riwayat', 'Not found in history'),
               message: q.isEmpty
-                  ? 'Chapter yang baru kamu baca akan muncul otomatis di sini.'
-                  : 'Coba kata kunci lain atau hapus pencarian.',
+                  ? tr('Chapter yang baru kamu baca akan muncul otomatis di sini.', 'Chapters you read will show up here automatically.')
+                  : tr('Coba kata kunci lain atau hapus pencarian.', 'Try another keyword or clear the search.'),
               action: q.isNotEmpty
                   ? FilledButton.tonal(
                       onPressed: () => setState(() {
                         _searching = false;
                         _query = '';
                       }),
-                      child: const Text('Hapus Pencarian'),
+                      child: Text(tr('Hapus Pencarian', 'Clear search')),
                     )
                   : null,
             );
@@ -145,8 +146,8 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                       registry.getById(entry.manga.sourceId)?.defaultHeaders ??
                           const {};
                   final pageLabel = entry.totalPages > 0
-                      ? 'Hal ${entry.lastPageRead + 1}/${entry.totalPages}'
-                      : 'Hal ${entry.lastPageRead + 1}';
+                      ? tr('Hal ${entry.lastPageRead + 1}/${entry.totalPages}', 'Page ${entry.lastPageRead + 1}/${entry.totalPages}')
+                      : tr('Hal ${entry.lastPageRead + 1}', 'Page ${entry.lastPageRead + 1}');
 
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(
@@ -191,7 +192,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     IconButton(
-                      tooltip: 'Hapus dari riwayat',
+                      tooltip: tr('Hapus dari riwayat', 'Remove from history'),
                       icon: const Icon(Icons.delete_outline, size: 20),
                       onPressed: () async {
                         await ref
@@ -202,7 +203,7 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                     ),
                     FilledButton.tonal(
                       onPressed: () => _resumeReading(entry),
-                      child: const Text('Lanjut'),
+                      child: Text(tr('Lanjut', 'Continue')),
                     ),
                   ],
                 ),
@@ -239,18 +240,18 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Bersihkan Riwayat?'),
-        content: const Text(
-          'Semua catatan riwayat baca akan dihapus. Status chapter di Library tidak berubah.',
+        title: Text(tr('Bersihkan Riwayat?', 'Clear history?')),
+        content: Text(
+          tr('Semua catatan riwayat baca akan dihapus. Status chapter di Koleksi tidak berubah.', 'All reading history will be deleted. Chapter status in your library stays the same.'),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hapus'),
+            child: Text(tr('Hapus', 'Delete')),
           ),
         ],
       ),

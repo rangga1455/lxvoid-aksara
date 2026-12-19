@@ -56,6 +56,8 @@ class AppSettings {
     this.backgroundUpdateIntervalHours = 0,
     this.backgroundUpdateWifiOnly = true,
     this.backgroundUpdateOnlyCharging = false,
+    this.appLanguage = 'id',
+    this.onboardingDismissed = false,
   });
 
   /// Warm amber tint used as the default blue-light filter colour.
@@ -157,6 +159,12 @@ class AppSettings {
   /// Restrict Android WorkManager library checks to while device is charging.
   final bool backgroundUpdateOnlyCharging;
 
+  /// UI language code: `id` (Bahasa Indonesia) or `en` (English).
+  final String appLanguage;
+
+  /// Whether the first-run "Mulai di sini" guide on Browse was closed.
+  final bool onboardingDismissed;
+
   /// Pixels per second scrolled by the webtoon auto-scroll for [level].
   static double autoScrollPixelsPerSecond(int level) =>
       30.0 + level.clamp(1, 10) * 45.0;
@@ -212,6 +220,8 @@ class AppSettings {
     int? backgroundUpdateIntervalHours,
     bool? backgroundUpdateWifiOnly,
     bool? backgroundUpdateOnlyCharging,
+    String? appLanguage,
+    bool? onboardingDismissed,
   }) {
     return AppSettings(
       themeOption: themeOption ?? this.themeOption,
@@ -282,6 +292,8 @@ class AppSettings {
           backgroundUpdateWifiOnly ?? this.backgroundUpdateWifiOnly,
       backgroundUpdateOnlyCharging:
           backgroundUpdateOnlyCharging ?? this.backgroundUpdateOnlyCharging,
+      appLanguage: appLanguage ?? this.appLanguage,
+      onboardingDismissed: onboardingDismissed ?? this.onboardingDismissed,
     );
   }
 
@@ -336,6 +348,8 @@ class AppSettings {
     'bg_update_interval_hours': backgroundUpdateIntervalHours.toString(),
     'bg_update_wifi_only': backgroundUpdateWifiOnly ? '1' : '0',
     'bg_update_only_charging': backgroundUpdateOnlyCharging ? '1' : '0',
+    'app_language': appLanguage,
+    'onboarding_dismissed': onboardingDismissed ? '1' : '0',
   };
 
   factory AppSettings.fromKeyValues(Map<String, String> map) {
@@ -409,6 +423,8 @@ class AppSettings {
               .clamp(0, 168),
       backgroundUpdateWifiOnly: map['bg_update_wifi_only'] != '0',
       backgroundUpdateOnlyCharging: map['bg_update_only_charging'] == '1',
+      appLanguage: map['app_language'] == 'en' ? 'en' : 'id',
+      onboardingDismissed: map['onboarding_dismissed'] == '1',
     );
   }
 

@@ -153,7 +153,7 @@ void main() {
       await tester.pump();
 
       expect(find.text('Statistik'), findsOneWidget);
-      expect(find.text('Di Library'), findsOneWidget);
+      expect(find.text('Di Koleksi'), findsOneWidget);
       expect(find.text('42%'), findsWidgets);
       expect(find.text('Berjalan'), findsOneWidget);
       expect(find.text('Terakhir Dibaca'), findsOneWidget);

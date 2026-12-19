@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/category.dart';
 import '../../providers/app_providers.dart';
+import '../../core/l10n/app_language.dart';
 
 class CategoriesScreen extends ConsumerWidget {
   const CategoriesScreen({super.key});
@@ -13,12 +14,12 @@ class CategoriesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Kategori Library'),
+        title: Text(tr('Kategori Library', 'Library categories')),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showNameDialog(context, ref),
         icon: const Icon(Icons.add),
-        label: const Text('Kategori Baru'),
+        label: Text(tr('Kategori Baru', 'New category')),
       ),
       body: categoriesAsync.when(
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -32,18 +33,18 @@ class CategoriesScreen extends ConsumerWidget {
             return ListTile(
               leading: const Icon(Icons.label_outline_rounded),
               title: Text(cat.name),
-              subtitle: cat.isDefault ? const Text('Kategori bawaan') : null,
+              subtitle: cat.isDefault ? Text(tr('Kategori bawaan', 'Default category')) : null,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   IconButton(
-                    tooltip: 'Ubah Nama',
+                    tooltip: tr('Ubah Nama', 'Rename'),
                     icon: const Icon(Icons.edit_outlined),
                     onPressed: () => _showNameDialog(context, ref, existing: cat),
                   ),
                   if (!cat.isDefault)
                     IconButton(
-                      tooltip: 'Hapus Kategori',
+                      tooltip: tr('Hapus Kategori', 'Delete category'),
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () async {
                         await ref
@@ -69,19 +70,19 @@ class CategoriesScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(existing == null ? 'Kategori Baru' : 'Ubah Nama Kategori'),
+        title: Text(existing == null ? tr('Kategori Baru', 'New category') : tr('Ubah Nama Kategori', 'Rename category')),
         content: TextField(
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Nama Kategori',
-            hintText: 'Contoh: Manhwa Action',
+          decoration: InputDecoration(
+            labelText: tr('Nama Kategori', 'Category name'),
+            hintText: tr('Contoh: Manhwa Action', 'Example: Action manhwa'),
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+            child: Text(tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () async {
@@ -99,11 +100,11 @@ class CategoriesScreen extends ConsumerWidget {
               } catch (e) {
                 if (!ctx.mounted) return;
                 ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(content: Text('Gagal menyimpan kategori: $e')),
+                  SnackBar(content: Text(tr('Gagal menyimpan kategori: $e', 'Failed to save category: $e'))),
                 );
               }
             },
-            child: const Text('Simpan'),
+            child: Text(tr('Simpan', 'Save')),
           ),
         ],
       ),

@@ -5,6 +5,7 @@ import '../../core/changelog.dart';
 import '../../core/constants.dart';
 import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
+import '../../core/l10n/app_language.dart';
 
 /// The last version released before "Yang Baru" existed.
 const String kVersionBeforeWhatsNew = '1.0.0';
@@ -41,7 +42,7 @@ Future<void> showWhatsNewIfUpdated(BuildContext context, WidgetRef ref) async {
   await showChangelogDialog(
     context,
     entries: entries,
-    title: 'Yang Baru di v$current',
+    title: tr('Yang Baru di v$current', 'What is new in v$current'),
   );
 }
 
@@ -53,7 +54,7 @@ Future<void> showFullChangelog(BuildContext context) =>
 Future<void> showChangelogDialog(
   BuildContext context, {
   List<ChangelogEntry> entries = kChangelog,
-  String title = 'Riwayat Perubahan',
+  String? title,
   bool? showVersionHeaders,
 }) {
   return showDialog<void>(
@@ -64,7 +65,7 @@ Future<void> showChangelogDialog(
         color: Theme.of(ctx).colorScheme.primary,
         size: 30,
       ),
-      title: Text(title),
+      title: Text(title ?? tr('Riwayat Perubahan', 'Changelog')),
       content: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
         child: SingleChildScrollView(
@@ -84,7 +85,7 @@ Future<void> showChangelogDialog(
       actions: [
         FilledButton(
           onPressed: () => Navigator.of(ctx).pop(),
-          child: const Text('Mengerti'),
+          child: Text(tr('Mengerti', 'Got it')),
         ),
       ],
     ),

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../models/source_preference.dart';
 import '../../../services/suwayomi_bridge_service.dart';
+import '../../../core/l10n/app_language.dart';
 
 typedef FetchSourcePreferencesFn = Future<List<SourcePreference>> Function(
   String sourceId,
@@ -127,8 +128,8 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(
         SnackBar(
           content: Text(
-            'Gagal menyimpan "${pref.title}": '
-            '${e.toString().replaceFirst('Exception: ', '')}',
+            tr('Gagal menyimpan "${pref.title}": ', 'Failed to save "${pref.title}": ') +
+                e.toString().replaceFirst('Exception: ', ''),
           ),
         ),
       );
@@ -153,7 +154,7 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Pengaturan Source',
+                      tr('Pengaturan Sumber', 'Source settings'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     Text(
@@ -179,7 +180,7 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
                 )
               else
                 IconButton(
-                  tooltip: 'Muat ulang',
+                  tooltip: tr('Muat ulang', 'Reload'),
                   icon: const Icon(Icons.refresh_rounded),
                   onPressed: _loading ? null : _load,
                 ),
@@ -209,7 +210,7 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
             child: FilledButton.icon(
               onPressed: _load,
               icon: const Icon(Icons.refresh),
-              label: const Text('Coba Lagi'),
+              label: Text(tr('Coba Lagi', 'Retry')),
             ),
           ),
         ],
@@ -219,11 +220,11 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
       return ListView(
         controller: widget.scrollController,
         padding: const EdgeInsets.all(32),
-        children: const [
+        children: [
           Icon(Icons.tune_rounded, size: 40),
           SizedBox(height: 10),
           Text(
-            'Source ini tidak memiliki pengaturan.',
+            tr('Sumber ini tidak memiliki pengaturan.', 'This source has no settings.'),
             textAlign: TextAlign.center,
           ),
         ],
@@ -280,7 +281,7 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
           enabled: pref.enabled,
           title: Text(pref.title),
           subtitle: Text(
-            labels.isEmpty ? 'Tidak ada yang dipilih' : labels.join(', '),
+            labels.isEmpty ? tr('Tidak ada yang dipilih', 'Nothing selected') : labels.join(', '),
           ),
           trailing: const Icon(Icons.checklist_rounded),
           onTap: () => _pickMultiValues(context, pref),
@@ -292,7 +293,7 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
           subtitle: Text(
             pref.stringValue.isNotEmpty
                 ? pref.stringValue
-                : (pref.summary.isNotEmpty ? pref.summary : '(kosong)'),
+                : (pref.summary.isNotEmpty ? pref.summary : tr('(kosong)', '(empty)')),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
           ),
@@ -381,11 +382,11 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(ctx, working),
-              child: const Text('Simpan'),
+              child: Text(tr('Simpan', 'Save')),
             ),
           ],
         ),
@@ -454,11 +455,11 @@ class _EditTextPreferenceDialogState extends State<_EditTextPreferenceDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
+          child: Text(tr('Batal', 'Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _ctrl.text),
-          child: const Text('Simpan'),
+          child: Text(tr('Simpan', 'Save')),
         ),
       ],
     );

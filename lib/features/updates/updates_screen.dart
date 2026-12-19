@@ -9,6 +9,7 @@ import '../../providers/app_providers.dart';
 import '../detail/manga_detail_screen.dart';
 import '../library/widgets/manga_card.dart';
 import '../reader/reader_screen.dart';
+import '../../core/l10n/app_language.dart';
 
 class UpdatesScreen extends ConsumerWidget {
   const UpdatesScreen({super.key});
@@ -21,10 +22,10 @@ class UpdatesScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Updates'),
+        title: Text(tr('Update', 'Updates')),
         actions: [
           IconButton(
-            tooltip: 'Periksa Chapter Baru',
+            tooltip: tr('Periksa Chapter Baru', 'Check for new chapters'),
             icon: updateProgress.isRunning
                 ? const SizedBox(
                     width: 18,
@@ -41,14 +42,14 @@ class UpdatesScreen extends ConsumerWidget {
                     if (!context.mounted) return;
                     showAppSnackBar(
                       context,
-                      'Pembaruan selesai: ${result.newChaptersFound} chapter baru',
+                      tr('Pembaruan selesai: ${result.newChaptersFound} chapter baru', 'Update done: ${result.newChaptersFound} new chapters'),
                     );
                   },
           ),
         ],
       ),
       body: updatesAsync.when(
-        loading: () => const LoadingStateView(message: 'Memuat pembaruan...'),
+        loading: () => LoadingStateView(message: tr('Memuat pembaruan...', 'Loading updates...')),
         error: (err, _) => ErrorStateView(
           error: err,
           onRetry: () => ref.invalidate(updatesProvider),
@@ -57,15 +58,15 @@ class UpdatesScreen extends ConsumerWidget {
           if (entries.isEmpty) {
             return EmptyStateView(
               icon: Icons.new_releases_outlined,
-              title: 'Belum ada pembaruan chapter',
+              title: tr('Belum ada pembaruan chapter', 'No chapter updates yet'),
               message:
-                  'Tambahkan komik ke Library lalu periksa pembaruan untuk melihat chapter terbaru.',
+                  tr('Tambahkan komik ke Koleksi lalu periksa pembaruan untuk melihat chapter terbaru.', 'Add comics to your library, then check for updates to see new chapters.'),
               action: FilledButton.tonalIcon(
                 onPressed: updateProgress.isRunning
                     ? null
                     : () => ref.read(libraryUpdateProvider.notifier).runUpdate(),
                 icon: const Icon(Icons.refresh_rounded, size: 18),
-                label: const Text('Periksa Sekarang'),
+                label: Text(tr('Periksa Sekarang', 'Check now')),
               ),
             );
           }
@@ -156,7 +157,7 @@ class UpdatesScreen extends ConsumerWidget {
                           color: Theme.of(context).colorScheme.tertiary,
                         )
                       : IconButton(
-                          tooltip: 'Unduh Chapter',
+                          tooltip: tr('Unduh Chapter', 'Download chapter'),
                           icon: const Icon(Icons.download_outlined),
                           onPressed: source == null || source.isLocal
                               ? null
@@ -171,7 +172,7 @@ class UpdatesScreen extends ConsumerWidget {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        'Ditambahkan ke antrean unduhan: ${entry.chapter.name}',
+                                        tr('Ditambahkan ke antrean unduhan: ${entry.chapter.name}', 'Added to download queue: ${entry.chapter.name}'),
                                       ),
                                     ),
                                   );

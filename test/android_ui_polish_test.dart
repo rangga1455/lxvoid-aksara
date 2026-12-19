@@ -216,7 +216,7 @@ void main() {
         // Zero layout overflow at 360dp
         expect(tester.takeException(), isNull);
         expect(find.byKey(const ValueKey('reader-bottom-controls')), findsOneWidget);
-        expect(find.textContaining('Kec.'), findsOneWidget);
+        expect(find.textContaining('Kecepatan'), findsOneWidget);
         // Zoom controls moved off bottom bar at 360dp
         expect(
           find.byKey(const ValueKey('reader-webtoon-zoom-controls')),
@@ -299,22 +299,22 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Hitomi Mobile'), findsOneWidget);
         // Inline Pin & Settings icons are tucked into overflow menu on 360dp
-        expect(find.byTooltip('Pengaturan Source'), findsNothing);
+        expect(find.byTooltip('Pengaturan Sumber'), findsNothing);
         expect(find.byTooltip('Pin ke atas'), findsNothing);
-        expect(find.byTooltip('Opsi Source'), findsWidgets);
+        expect(find.byTooltip('Opsi sumber'), findsWidgets);
 
         final hitomiRow = find.ancestor(
           of: find.text('Hitomi Mobile'),
           matching: find.byType(ListTile),
         );
         await tester.tap(
-          find.descendant(of: hitomiRow, matching: find.byTooltip('Opsi Source')),
+          find.descendant(of: hitomiRow, matching: find.byTooltip('Opsi sumber')),
         );
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 250));
 
         expect(find.text('Pin ke atas'), findsOneWidget);
-        expect(find.text('Pengaturan Source'), findsOneWidget);
+        expect(find.text('Pengaturan Sumber'), findsOneWidget);
 
         await tester.tap(find.text('Pin ke atas'));
         await tester.runAsync(
@@ -353,9 +353,9 @@ void main() {
         expect(tester.takeException(), isNull);
         // On 360dp phone, "Pilih Beberapa" is hidden from AppBar
         expect(find.byTooltip('Pilih Beberapa'), findsNothing);
-        expect(find.byTooltip('Cari di Library'), findsOneWidget);
+        expect(find.byTooltip('Cari di Koleksi'), findsOneWidget);
         expect(find.byTooltip('Filter, Sortir & Tampilan'), findsOneWidget);
-        expect(find.byTooltip('Perbarui Chapter Library'), findsOneWidget);
+        expect(find.byTooltip('Cek chapter baru'), findsOneWidget);
 
         // Open Filter sheet, enable 2 filters, verify badge shows "2" & no extra chip strip
         await tester.tap(find.byTooltip('Filter, Sortir & Tampilan'));
@@ -405,18 +405,11 @@ void main() {
         expect(tester.takeException(), isNull);
         expect(find.text('Mode Incognito'), findsOneWidget);
         expect(find.text('Antrean Unduhan'), findsOneWidget);
-        expect(find.text('Kategori'), findsOneWidget);
         expect(find.text('Statistik'), findsOneWidget);
-        expect(find.text('Data & Backup'), findsOneWidget);
-
-        await tester.tap(find.text('Data & Backup'));
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 300));
-        expect(find.text('Buat Cadangan (.json)'), findsOneWidget);
-        expect(find.text('Pulihkan dari Backup (.json)'), findsOneWidget);
-        Navigator.of(tester.element(find.text('Buat Cadangan (.json)'))).pop();
-        await tester.pump();
-        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.text('Bahasa / Language'), findsOneWidget);
+        // Kategori and Backup live only in Pengaturan now (no duplicates).
+        expect(find.text('Kategori'), findsNothing);
+        expect(find.text('Data & Backup'), findsNothing);
 
         // 2. Check ExtensionsTab at 360dp with update available
         const repoUrl = 'https://example.invalid/repo/index.json';

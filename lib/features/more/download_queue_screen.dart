@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../models/download_task.dart';
 import '../../providers/app_providers.dart';
+import '../../core/l10n/app_language.dart';
 
 class DownloadQueueScreen extends ConsumerWidget {
   const DownloadQueueScreen({super.key});
@@ -16,16 +17,16 @@ class DownloadQueueScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Antrean Unduhan'),
+        title: Text(tr('Antrean Unduhan', 'Download queue')),
         actions: [
           if (state.tasks.isNotEmpty) ...[
             IconButton(
-              tooltip: state.isPaused ? 'Lanjutkan Semua' : 'Jeda Semua',
+              tooltip: state.isPaused ? tr('Lanjutkan Semua', 'Resume all') : tr('Jeda Semua', 'Pause all'),
               icon: Icon(state.isPaused ? Icons.play_arrow : Icons.pause),
               onPressed: state.isPaused ? service.resumeAll : service.pauseAll,
             ),
             IconButton(
-              tooltip: 'Bersihkan yang selesai/gagal',
+              tooltip: tr('Bersihkan yang selesai/gagal', 'Clear finished/failed'),
               icon: const Icon(Icons.cleaning_services_outlined),
               onPressed: service.clearFinished,
             ),
@@ -33,11 +34,11 @@ class DownloadQueueScreen extends ConsumerWidget {
         ],
       ),
       body: state.tasks.isEmpty
-          ? const EmptyStateView(
+          ? EmptyStateView(
               icon: Icons.download_done_rounded,
-              title: 'Antrean unduhan kosong',
+              title: tr('Antrean unduhan kosong', 'Download queue is empty'),
               message:
-                  'Chapter yang kamu unduh dari halaman detail komik akan diproses di sini.',
+                  tr('Chapter yang kamu unduh dari halaman detail komik akan diproses di sini.', 'Chapters you download from a comic detail page are processed here.'),
             )
           : ListView.separated(
               padding: const EdgeInsets.only(bottom: 24),
@@ -84,13 +85,13 @@ class DownloadQueueScreen extends ConsumerWidget {
                       if (task.status == DownloadStatus.failed ||
                           task.status == DownloadStatus.paused)
                         IconButton(
-                          tooltip: 'Coba lagi',
+                          tooltip: tr('Coba lagi', 'Retry'),
                           icon: const Icon(Icons.refresh),
                           onPressed: () => service.retryTask(task.chapterId),
                         ),
                       if (task.status != DownloadStatus.completed)
                         IconButton(
-                          tooltip: 'Batalkan',
+                          tooltip: tr('Batalkan', 'Cancel'),
                           icon: const Icon(Icons.close),
                           onPressed: () => service.cancelTask(task.chapterId),
                         )
@@ -110,19 +111,19 @@ class DownloadQueueScreen extends ConsumerWidget {
   String _statusText(DownloadTask task) {
     switch (task.status) {
       case DownloadStatus.queued:
-        return 'Dalam antrean';
+        return tr('Dalam antrean', 'Queued');
       case DownloadStatus.downloading:
         return task.totalPages > 0
-            ? '${task.downloadedPages}/${task.totalPages} hal'
-            : 'Mengambil daftar halaman...';
+            ? tr('${task.downloadedPages}/${task.totalPages} hal', '${task.downloadedPages}/${task.totalPages} pages')
+            : tr('Mengambil daftar halaman...', 'Fetching page list...');
       case DownloadStatus.paused:
-        return 'Dijeda';
+        return tr('Dijeda', 'Paused');
       case DownloadStatus.completed:
-        return 'Selesai (${task.totalPages} hal)';
+        return tr('Selesai (${task.totalPages} hal)', 'Done (${task.totalPages} pages)');
       case DownloadStatus.failed:
-        return 'Gagal';
+        return tr('Gagal', 'Failed');
       case DownloadStatus.cancelled:
-        return 'Dibatalkan';
+        return tr('Dibatalkan', 'Cancelled');
     }
   }
 }

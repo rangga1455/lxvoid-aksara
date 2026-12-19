@@ -14,6 +14,7 @@ import '../../models/manga.dart';
 import '../../providers/app_providers.dart';
 import '../detail/manga_detail_screen.dart';
 import 'widgets/manga_card.dart';
+import '../../core/l10n/app_language.dart';
 
 class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key, this.onJumpToBrowse});
@@ -151,23 +152,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         title: _searching
             ? TextField(
                 autofocus: true,
-                decoration: const InputDecoration(
-                  hintText: 'Cari di Library...',
+                decoration: InputDecoration(
+                  hintText: tr('Cari di Koleksi...', 'Search library...'),
                   border: InputBorder.none,
                   filled: false,
                 ),
                 onChanged: _onSearchChanged,
               )
-            : const Text('Library'),
+            : Text(tr('Koleksi', 'Library')),
         actions: [
           if (MediaQuery.sizeOf(context).width >= 600)
             IconButton(
-              tooltip: 'Pilih Beberapa',
+              tooltip: tr('Pilih Beberapa', 'Select multiple'),
               icon: const Icon(Icons.checklist_rounded),
               onPressed: () => setState(() => _selectMode = true),
             ),
           IconButton(
-            tooltip: _searching ? 'Tutup pencarian' : 'Cari di Library',
+            tooltip: _searching ? tr('Tutup pencarian', 'Close search') : tr('Cari di Koleksi', 'Search library'),
             icon: Icon(_searching ? Icons.close : Icons.search),
             onPressed: () {
               _searchDebouncer.cancel();
@@ -178,7 +179,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             },
           ),
           IconButton(
-            tooltip: 'Filter, Sortir & Tampilan',
+            tooltip: tr('Filter, Sortir & Tampilan', 'Filter, sort & display'),
             icon: Badge(
               isLabelVisible: _activeFilterCount > 0,
               label: Text('$_activeFilterCount'),
@@ -187,7 +188,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             onPressed: () => _showFilterSortSheet(context, settings),
           ),
           IconButton(
-            tooltip: 'Perbarui Chapter Library',
+            tooltip: tr('Cek chapter baru', 'Check library for new chapters'),
             icon: updateProgress.isRunning
                 ? const SizedBox(
                     width: 18,
@@ -205,8 +206,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(
                         content: Text(
-                          'Update selesai: ${result.newChaptersFound} chapter baru'
-                          '${result.errors > 0 ? ' (${result.errors} error)' : ''}',
+                          tr(
+                                'Update selesai: ${result.newChaptersFound} chapter baru',
+                                'Update done: ${result.newChaptersFound} new chapters',
+                              ) +
+                              (result.errors > 0
+                                  ? ' (${result.errors} error)'
+                                  : ''),
                         ),
                       ),
                     );
@@ -226,7 +232,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Memeriksa (${updateProgress.current + 1}/${updateProgress.total}): ${updateProgress.currentTitle}',
+                      '${tr('Memeriksa', 'Checking')} (${updateProgress.current + 1}/${updateProgress.total}): ${updateProgress.currentTitle}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall,
@@ -250,7 +256,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   final cat = allTabs[index];
                   final selected = index == _selectedCategoryIndex;
                   return ChoiceChip(
-                    label: Text(cat == null ? 'Semua' : cat.name),
+                    label: Text(cat == null ? tr('Semua', 'All') : cat.name),
                     selected: selected,
                     visualDensity: VisualDensity.compact,
                     onSelected: (_) =>
@@ -269,7 +275,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 children: [
                   if (_filterUnread) ...[
                     InputChip(
-                      label: const Text('Belum Dibaca',
+                      label: Text(tr('Belum Dibaca', 'Unread'),
                           style: TextStyle(fontSize: 12)),
                       visualDensity: VisualDensity.compact,
                       onDeleted: () => setState(() => _filterUnread = false),
@@ -279,7 +285,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   if (_filterDownloaded) ...[
                     InputChip(
                       label:
-                          const Text('Terunduh', style: TextStyle(fontSize: 12)),
+                          Text(tr('Terunduh', 'Downloaded'), style: TextStyle(fontSize: 12)),
                       visualDensity: VisualDensity.compact,
                       onDeleted: () =>
                           setState(() => _filterDownloaded = false),
@@ -289,7 +295,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   if (_filterCompleted) ...[
                     InputChip(
                       label:
-                          const Text('Tamat', style: TextStyle(fontSize: 12)),
+                          Text(tr('Tamat', 'Completed'), style: TextStyle(fontSize: 12)),
                       visualDensity: VisualDensity.compact,
                       onDeleted: () => setState(() => _filterCompleted = false),
                     ),
@@ -297,7 +303,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ],
                   if (_filterStarted) ...[
                     InputChip(
-                      label: const Text('Sudah Dimulai',
+                      label: Text(tr('Sudah Dimulai', 'Started'),
                           style: TextStyle(fontSize: 12)),
                       visualDensity: VisualDensity.compact,
                       onDeleted: () => setState(() => _filterStarted = false),
@@ -305,7 +311,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     const SizedBox(width: 6),
                   ],
                   ActionChip(
-                    label: const Text('Reset Filter',
+                    label: Text(tr('Reset Filter', 'Reset filters'),
                         style: TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
                     onPressed: _resetFilters,
@@ -316,7 +322,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           const Divider(height: 1),
           Expanded(
             child: libraryAsync.when(
-              loading: () => const LoadingStateView(message: 'Memuat Library...'),
+              loading: () => LoadingStateView(message: tr('Memuat Library...', 'Loading library...')),
               error: (err, _) => ErrorStateView(
                 error: err,
                 onRetry: () => ref.invalidate(libraryProvider),
@@ -467,21 +473,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           ? Icons.filter_alt_off_outlined
           : Icons.collections_bookmark_outlined,
       title: hasAnyManga
-          ? 'Tidak ada judul yang cocok'
-          : 'Library kamu masih kosong',
+          ? tr('Tidak ada judul yang cocok', 'No matching titles')
+          : tr('Koleksi kamu masih kosong', 'Your library is empty'),
       message: hasAnyManga
-          ? 'Coba ubah filter atau kata kunci pencarian.'
-          : 'Jelajahi komik dari MangaDex, Local Source, atau pasang extension di tab Browse.',
+          ? tr('Coba ubah filter atau kata kunci pencarian.', 'Try changing the filter or search keyword.')
+          : tr('Cari komik di tab Jelajah, lalu tekan "Tambah ke Koleksi" supaya muncul di sini.', 'Find comics in the Browse tab, then tap "Add to Library" so they show up here.'),
       action: hasAnyManga && _activeFilterCount > 0
           ? FilledButton.tonal(
               onPressed: _resetFilters,
-              child: const Text('Reset Filter'),
+              child: Text(tr('Reset Filter', 'Reset filters')),
             )
           : (!hasAnyManga && widget.onJumpToBrowse != null
               ? FilledButton.icon(
                   onPressed: widget.onJumpToBrowse,
                   icon: const Icon(Icons.explore_outlined),
-                  label: const Text('Buka Browse'),
+                  label: Text(tr('Buka Jelajah', 'Open Browse')),
                 )
               : null),
     );
@@ -492,19 +498,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     return AppBar(
       backgroundColor: cs.secondaryContainer,
       leading: IconButton(
-        tooltip: 'Batal Pilih (Esc)',
+        tooltip: tr('Batal Pilih (Esc)', 'Cancel selection (Esc)'),
         icon: const Icon(Icons.close_rounded),
         onPressed: _exitSelection,
       ),
-      title: Text('${_selectedIds.length} dipilih'),
+      title: Text(tr('${_selectedIds.length} dipilih', '${_selectedIds.length} selected')),
       actions: [
         IconButton(
-          tooltip: Platform.isWindows ? 'Pilih Semua (Ctrl+A)' : 'Pilih Semua',
+          tooltip: Platform.isWindows ? tr('Pilih Semua (Ctrl+A)', 'Select all (Ctrl+A)') : tr('Pilih Semua', 'Select all'),
           icon: const Icon(Icons.select_all_rounded),
           onPressed: _selectAllVisible,
         ),
         IconButton(
-          tooltip: 'Balik Pilihan',
+          tooltip: tr('Balik Pilihan', 'Invert selection'),
           icon: const Icon(Icons.flip_to_back_rounded),
           onPressed: () => setState(() {
             final visibleIds = _visibleManga.map((m) => m.id).toSet();
@@ -570,14 +576,14 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             if (_batchBusy) const LinearProgressIndicator(minHeight: 2),
             Row(
               children: [
-                action(Icons.label_outline_rounded, 'Kategori', _batchMoveCategory),
-                action(Icons.done_all_rounded, 'Tandai Dibaca',
+                action(Icons.label_outline_rounded, tr('Kategori', 'Category'), _batchMoveCategory),
+                action(Icons.done_all_rounded, tr('Tandai Dibaca', 'Mark read'),
                     () => _batchMarkRead(true)),
-                action(Icons.remove_done_rounded, 'Belum Dibaca',
+                action(Icons.remove_done_rounded, tr('Belum Dibaca', 'Unread'),
                     () => _batchMarkRead(false)),
-                action(Icons.download_rounded, 'Unduh Unread',
+                action(Icons.download_rounded, tr('Unduh Unread', 'Download unread'),
                     _batchDownloadUnread),
-                action(Icons.delete_outline_rounded, 'Hapus',
+                action(Icons.delete_outline_rounded, tr('Hapus', 'Remove'),
                     _batchRemoveFromLibrary),
               ],
             ),
@@ -599,7 +605,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     try {
       message = await job(selected);
     } catch (e) {
-      message = 'Gagal: $e';
+      message = tr('Gagal: $e', 'Failed: $e');
     }
     if (!mounted) return;
     setState(() => _batchBusy = false);
@@ -633,16 +639,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               selected.map((m) => m.id).toList(),
               picked.toList(),
             );
-        return 'Kategori ${selected.length} judul diperbarui';
+        return tr('Kategori ${selected.length} judul diperbarui', 'Category updated for ${selected.length} titles');
       });
 
   Future<void> _batchMarkRead(bool isRead) => _runBatch((selected) async {
         if (!isRead) {
           final ok = await _confirm(
-            title: 'Tandai belum dibaca?',
+            title: tr('Tandai belum dibaca?', 'Mark as unread?'),
             message:
-                'Semua chapter dari ${selected.length} judul ditandai belum dibaca dan progres halamannya direset.',
-            confirmLabel: 'Tandai',
+                tr('Semua chapter dari ${selected.length} judul ditandai belum dibaca dan progres halamannya direset.', 'All chapters of ${selected.length} titles will be marked unread and their page progress reset.'),
+            confirmLabel: tr('Tandai', 'Mark'),
           );
           if (!ok) return null;
         }
@@ -653,8 +659,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               isRead,
             );
         return isRead
-            ? '$changed chapter ditandai dibaca'
-            : '$changed chapter ditandai belum dibaca';
+            ? tr('$changed chapter ditandai dibaca', '$changed chapters marked read')
+            : tr('$changed chapter ditandai belum dibaca', '$changed chapters marked unread');
       });
 
   Future<void> _batchDownloadUnread() => _runBatch((selected) async {
@@ -679,24 +685,32 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           }
         }
         if (queued == 0 && skipped == 0) {
-          return 'Tidak ada chapter belum dibaca yang perlu diunduh';
+          return tr('Tidak ada chapter belum dibaca yang perlu diunduh', 'No unread chapters to download');
         }
-        return '$queued chapter masuk antrean unduhan'
-            '${skipped > 0 ? ' ($skipped judul dilewati: lokal/extension nonaktif)' : ''}';
+        return tr(
+              '$queued chapter masuk antrean unduhan',
+              '$queued chapters added to the download queue',
+            ) +
+            (skipped > 0
+                ? tr(
+                    ' ($skipped judul dilewati: lokal/sumber nonaktif)',
+                    ' ($skipped titles skipped: local/disabled source)',
+                  )
+                : '');
       });
 
   Future<void> _batchRemoveFromLibrary() => _runBatch((selected) async {
         final ok = await _confirm(
-          title: 'Hapus dari Library?',
+          title: tr('Hapus dari Koleksi?', 'Remove from library?'),
           message:
-              '${selected.length} judul dihapus dari Library. Progres baca & riwayat tetap disimpan jika ditambahkan lagi.',
-          confirmLabel: 'Hapus',
+              tr('${selected.length} judul dihapus dari Koleksi. Progres baca & riwayat tetap disimpan jika ditambahkan lagi.', '${selected.length} titles will be removed from the library. Reading progress & history are kept if you add them again.'),
+          confirmLabel: tr('Hapus', 'Remove'),
         );
         if (!ok) return null;
         await ref
             .read(databaseProvider)
             .removeMangasFromLibrary(selected.map((m) => m.id).toList());
-        return '${selected.length} judul dihapus dari Library';
+        return tr('${selected.length} judul dihapus dari Koleksi', '${selected.length} titles removed from library');
       });
 
   static int _oldestFirst(Chapter a, Chapter b) {
@@ -721,7 +735,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: Text(tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
@@ -772,7 +786,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               _resetFilters();
                               setSheetState(() {});
                             },
-                            child: const Text('Reset'),
+                            child: Text('Reset'),
                           ),
                       ],
                     ),
@@ -782,7 +796,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       runSpacing: 6,
                       children: [
                         FilterChip(
-                          label: const Text('Belum Dibaca'),
+                          label: Text(tr('Belum Dibaca', 'Unread')),
                           selected: _filterUnread,
                           onSelected: (v) {
                             setState(() => _filterUnread = v);
@@ -790,7 +804,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           },
                         ),
                         FilterChip(
-                          label: const Text('Terunduh'),
+                          label: Text(tr('Terunduh', 'Downloaded')),
                           selected: _filterDownloaded,
                           onSelected: (v) {
                             setState(() => _filterDownloaded = v);
@@ -798,7 +812,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           },
                         ),
                         FilterChip(
-                          label: const Text('Tamat'),
+                          label: Text(tr('Tamat', 'Completed')),
                           selected: _filterCompleted,
                           onSelected: (v) {
                             setState(() => _filterCompleted = v);
@@ -806,7 +820,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                           },
                         ),
                         FilterChip(
-                          label: const Text('Sudah Dimulai'),
+                          label: Text(tr('Sudah Dimulai', 'Started')),
                           selected: _filterStarted,
                           onSelected: (v) {
                             setState(() => _filterStarted = v);
@@ -819,15 +833,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Sortir',
+                        Text(tr('Sortir', 'Sort'),
                             style: Theme.of(context).textTheme.titleSmall),
                         TextButton.icon(
                           icon: Icon(settings.librarySortAscending
                               ? Icons.arrow_upward
                               : Icons.arrow_downward),
                           label: Text(settings.librarySortAscending
-                              ? 'Menaik'
-                              : 'Menurun'),
+                              ? tr('Menaik', 'Ascending')
+                              : tr('Menurun', 'Descending')),
                           onPressed: () {
                             ref.read(settingsProvider.notifier).updateSettings(
                                   (s) => s.copyWith(
@@ -857,7 +871,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                       }).toList(),
                     ),
                     const SizedBox(height: 16),
-                    Text('Tampilan',
+                    Text(tr('Tampilan', 'Display'),
                         style: Theme.of(context).textTheme.titleSmall),
                     const SizedBox(height: 8),
                     Wrap(
@@ -878,10 +892,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     const SizedBox(height: 12),
                     Row(
                       children: [
-                        const Text('Kolom Grid: '),
+                        Text(tr('Kolom Grid: ', 'Grid columns: ')),
                         Text(
                           settings.gridColumns == 0
-                              ? 'Otomatis'
+                              ? tr('Otomatis', 'Automatic')
                               : '${settings.gridColumns}',
                           style: const TextStyle(fontWeight: FontWeight.bold),
                         ),
@@ -934,7 +948,7 @@ class _CategoryPickerDialogState extends State<_CategoryPickerDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Text('Pindah Kategori (${widget.count} judul)'),
+      title: Text(tr('Pindah Kategori (${widget.count} judul)', 'Move category (${widget.count} titles)')),
       content: SizedBox(
         width: 360,
         child: ListView(
@@ -955,7 +969,7 @@ class _CategoryPickerDialogState extends State<_CategoryPickerDialog> {
               ),
             const SizedBox(height: 4),
             Text(
-              'Tanpa pilihan = masuk kategori Default.',
+              tr('Tanpa pilihan = masuk kategori Default.', 'No selection = Default category.'),
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ],
@@ -964,11 +978,11 @@ class _CategoryPickerDialogState extends State<_CategoryPickerDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Batal'),
+          child: Text(tr('Batal', 'Cancel')),
         ),
         FilledButton(
           onPressed: () => Navigator.pop(context, _picked),
-          child: const Text('Simpan'),
+          child: Text(tr('Simpan', 'Save')),
         ),
       ],
     );

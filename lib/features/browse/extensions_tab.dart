@@ -14,6 +14,7 @@ import '../../models/extension_models.dart';
 import '../../providers/app_providers.dart';
 import 'widgets/extension_dialogs.dart';
 import 'widgets/extension_language_picker.dart';
+import '../../core/l10n/app_language.dart';
 
 class ExtensionsTab extends ConsumerStatefulWidget {
   const ExtensionsTab({super.key});
@@ -229,7 +230,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                         sliver: SliverToBoxAdapter(
                           child: _sectionHeader(
                             context,
-                            'Pembaruan tersedia (${updateCandidates.length})',
+                            tr('Pembaruan tersedia (${updateCandidates.length})', 'Updates available (${updateCandidates.length})'),
                             icon: Icons.system_update_alt_rounded,
                           ),
                         ),
@@ -256,10 +257,10 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                         child: _sectionHeader(
                           context,
                           selectedRepoObj != null
-                              ? 'Terpasang • ${selectedRepoObj.shortDisplayName} (${filteredInstalledGroups.length})'
+                              ? tr('Terpasang • ${selectedRepoObj.shortDisplayName} (${filteredInstalledGroups.length})', 'Installed • ${selectedRepoObj.shortDisplayName} (${filteredInstalledGroups.length})')
                               : _selectedRepoUrl == _repoLocalImport
-                                  ? 'Terpasang • Impor Lokal (${filteredInstalledGroups.length})'
-                                  : 'Terpasang (${filteredInstalledGroups.length})',
+                                  ? tr('Terpasang • Impor Lokal (${filteredInstalledGroups.length})', 'Installed • Local import (${filteredInstalledGroups.length})')
+                                  : tr('Terpasang (${filteredInstalledGroups.length})', 'Installed (${filteredInstalledGroups.length})'),
                           icon: Icons.check_circle_outline_rounded,
                         ),
                       ),
@@ -270,8 +271,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                         sliver: SliverToBoxAdapter(
                           child: Text(
                             selectedRepoObj != null
-                                ? 'Belum ada extension terpasang dari repo ini.'
-                                : 'Belum ada extension terpasang yang cocok dengan filter.',
+                                ? tr('Belum ada extension terpasang dari repo ini.', 'No extensions installed from this repo yet.')
+                                : tr('Belum ada extension terpasang yang cocok dengan filter.', 'No installed extensions match the filter.'),
                             style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -300,13 +301,13 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                     // 3. Tersedia (per repo)
                     if (_selectedRepoUrl != _repoLocalImport)
                       ...availableAsync.when(
-                        loading: () => const [
+                        loading: () => [
                           SliverPadding(
                             padding: EdgeInsets.symmetric(horizontal: 12),
                             sliver: SliverToBoxAdapter(
                               child: LoadingStateView(
                                 message:
-                                    'Memuat daftar ekstensi dari repository...',
+                                    tr('Memuat daftar ekstensi dari repository...', 'Loading extensions from repositories...'),
                               ),
                             ),
                           ),
@@ -506,8 +507,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     final repoLabel = selectedRepoObj != null
         ? selectedRepoObj.shortDisplayName
         : _selectedRepoUrl == _repoLocalImport
-            ? 'Lokal'
-            : 'Semua';
+            ? tr('Lokal', 'Local')
+            : tr('Semua', 'All');
     final filterBadgeCount = (enabledLanguages.isNotEmpty ? 1 : 0) +
         (!showNsfw ? 1 : 0) +
         (_selectedRepoUrl != _repoAll ? 1 : 0);
@@ -522,11 +523,11 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
               builder: (_, value, _) => TextField(
                 controller: _searchCtrl,
                 decoration: InputDecoration(
-                  hintText: 'Cari extension...',
+                  hintText: tr('Cari extension...', 'Search extensions...'),
                   prefixIcon: const Icon(Icons.search_rounded, size: 19),
                   suffixIcon: value.text.isNotEmpty
                       ? IconButton(
-                          tooltip: 'Hapus pencarian',
+                          tooltip: tr('Hapus pencarian', 'Clear search'),
                           icon: const Icon(Icons.clear_rounded, size: 18),
                           onPressed: _clearSearch,
                         )
@@ -541,7 +542,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           ),
           const SizedBox(width: 6),
           PopupMenuButton<String>(
-            tooltip: 'Pilih Repository',
+            tooltip: tr('Pilih Repository', 'Choose repository'),
             initialValue: _selectedRepoUrl,
             onSelected: (v) => setState(() => _selectedRepoUrl = v),
             itemBuilder: (_) => [
@@ -549,7 +550,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                 value: _repoAll,
                 child: _repoMenuItemRow(
                   context,
-                  label: 'Semua Repo',
+                  label: tr('Semua Repo', 'All repos'),
                   icon: Icons.layers_outlined,
                   selected: _selectedRepoUrl == _repoAll,
                 ),
@@ -570,7 +571,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                   value: _repoLocalImport,
                   child: _repoMenuItemRow(
                     context,
-                    label: 'Impor Lokal',
+                    label: tr('Impor Lokal', 'Local import'),
                     icon: Icons.folder_open_outlined,
                     count: localImportCount,
                     selected: _selectedRepoUrl == _repoLocalImport,
@@ -616,7 +617,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           ),
           const SizedBox(width: 6),
           IconButton.filledTonal(
-            tooltip: 'Filter Bahasa, 18+ & Repositori',
+            tooltip: tr('Filter Bahasa, 18+ & Repositori', 'Language, 18+ & repository filter'),
             visualDensity: VisualDensity.compact,
             icon: Badge(
               isLabelVisible: filterBadgeCount > 0,
@@ -709,11 +710,11 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                     controller: _searchCtrl,
                     decoration: InputDecoration(
                       hintText:
-                          'Cari extension (Komikcast, MangaDex, Doujindesu...)',
+                          tr('Cari extension (Komikcast, MangaDex, Doujindesu...)', 'Search extensions (Komikcast, MangaDex, Doujindesu...)'),
                       prefixIcon: const Icon(Icons.search_rounded, size: 20),
                       suffixIcon: value.text.isNotEmpty
                           ? IconButton(
-                              tooltip: 'Hapus pencarian',
+                              tooltip: tr('Hapus pencarian', 'Clear search'),
                               icon: const Icon(Icons.clear_rounded, size: 18),
                               onPressed: _clearSearch,
                             )
@@ -737,7 +738,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                 label: Text(
                   hasLangFilter
                       ? LanguageCatalog.summaryLabel(enabledLanguages)
-                      : 'Bahasa',
+                      : tr('Bahasa', 'Language'),
                   style: TextStyle(
                     fontWeight:
                         hasLangFilter ? FontWeight.w700 : FontWeight.w600,
@@ -797,7 +798,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
               ),
               const SizedBox(width: 6),
               IconButton.filledTonal(
-                tooltip: 'Impor Extension JSON / JS Lokal',
+                tooltip: tr('Impor Extension JSON / JS Lokal', 'Import local JSON / JS extension'),
                 visualDensity: VisualDensity.compact,
                 icon: const Icon(Icons.file_open_outlined, size: 19),
                 onPressed: _importExtensionFile,
@@ -834,7 +835,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
               child: Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: Text(
-                  'Bahasa aktif:',
+                  tr('Bahasa aktif:', 'Active languages:'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -867,7 +868,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           ],
           ActionChip(
             avatar: const Icon(Icons.add_rounded, size: 14),
-            label: const Text('Ubah', style: TextStyle(fontSize: 11.5)),
+            label: Text(tr('Ubah', 'Change'), style: TextStyle(fontSize: 11.5)),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             onPressed: () => showExtensionLanguagePicker(
@@ -880,7 +881,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           const SizedBox(width: 6),
           ActionChip(
             label: Text(
-              isCompact ? 'Reset' : 'Semua Bahasa',
+              isCompact ? 'Reset' : tr('Semua Bahasa', 'All languages'),
               style: const TextStyle(fontSize: 11.5),
             ),
             visualDensity: VisualDensity.compact,
@@ -922,7 +923,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
         children: [
           _buildRepoMenuPill(
             context,
-            label: 'Semua Repo',
+            label: tr('Semua Repo', 'All repos'),
             count: totalAll > 0 ? totalAll : null,
             icon: Icons.layers_outlined,
             selected: _selectedRepoUrl == _repoAll,
@@ -944,7 +945,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             const SizedBox(width: 8),
             _buildRepoMenuPill(
               context,
-              label: 'Impor Lokal',
+              label: tr('Impor Lokal', 'Local import'),
               count: localImportCount,
               icon: Icons.folder_open_outlined,
               selected: _selectedRepoUrl == _repoLocalImport,
@@ -1072,8 +1073,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             style: const TextStyle(fontWeight: FontWeight.bold),
           ),
           subtitle: Text(
-            '${repo.url}\n$installedCount terpasang'
-            '${availableTotal != null ? ' • ${LanguageCatalog.formatCount(availableTotal)} total di repo' : ''}',
+            '${repo.url}\n${tr('$installedCount terpasang', '$installedCount installed')}'
+            '${availableTotal != null ? tr(' • ${LanguageCatalog.formatCount(availableTotal)} total di repo', ' • ${LanguageCatalog.formatCount(availableTotal)} in repo') : ''}',
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
@@ -1082,14 +1083,14 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             mainAxisSize: MainAxisSize.min,
             children: [
               IconButton(
-                tooltip: 'Muat ulang repo',
+                tooltip: tr('Muat ulang repo', 'Reload repo'),
                 icon: const Icon(Icons.refresh_rounded, size: 20),
                 onPressed: () =>
                     ref.invalidate(availableRepoExtensionsProvider),
               ),
               if (!repo.isBuiltin)
                 IconButton(
-                  tooltip: 'Hapus Repo',
+                  tooltip: tr('Hapus Repo', 'Remove repo'),
                   icon: const Icon(Icons.delete_outline_rounded, size: 20),
                   onPressed: () {
                     setState(() => _selectedRepoUrl = _repoAll);
@@ -1121,11 +1122,11 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
         : repoResults.where((r) => r.repo.url == _selectedRepoUrl).toList();
 
     if (activeResults.isEmpty) {
-      return const [
+      return [
         SliverPadding(
           padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
           sliver: SliverToBoxAdapter(
-            child: Text('Belum ada repository terdaftar.'),
+            child: Text(tr('Belum ada repository terdaftar.', 'No repositories added yet.')),
           ),
         ),
       ];
@@ -1169,18 +1170,18 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       IconButton(
-                        tooltip: 'Lihat detail',
+                        tooltip: tr('Lihat detail', 'View details'),
                         icon: const Icon(Icons.info_outline_rounded, size: 20),
                         onPressed: () => FriendlyError.showDetailDialog(
                           context,
                           title:
-                              'Detail Error • ${result.repo.shortDisplayName}',
+                              tr('Detail Error • ${result.repo.shortDisplayName}', 'Error details • ${result.repo.shortDisplayName}'),
                           technicalDetail: errInfo.technicalDetail,
                         ),
                       ),
                       if (!result.repo.isBuiltin)
                         IconButton(
-                          tooltip: 'Hapus Repo ini',
+                          tooltip: tr('Hapus Repo ini', 'Remove this repo'),
                           icon: const Icon(Icons.delete_outline, size: 20),
                           onPressed: () {
                             if (_selectedRepoUrl == result.repo.url) {
@@ -1242,7 +1243,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           sliver: SliverToBoxAdapter(
             child: _sectionHeader(
               context,
-              'Tersedia • ${result.repo.shortDisplayName} (${LanguageCatalog.formatCount(filtered.length)})',
+              tr('Tersedia • ${result.repo.shortDisplayName} (${LanguageCatalog.formatCount(filtered.length)})', 'Available • ${result.repo.shortDisplayName} (${LanguageCatalog.formatCount(filtered.length)})'),
               icon: _repoIcon(result.repo),
               trailing: !singleRepoMode && filtered.isNotEmpty
                   ? TextButton(
@@ -1252,7 +1253,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                       ),
                       onPressed: () =>
                           setState(() => _selectedRepoUrl = result.repo.url),
-                      child: const Text('Fokus'),
+                      child: Text(tr('Fokus', 'Focus')),
                     )
                   : null,
             ),
@@ -1266,7 +1267,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             padding: const EdgeInsets.fromLTRB(18, 4, 18, 10),
             sliver: SliverToBoxAdapter(
               child: Text(
-                'Tidak ada ekstensi yang cocok dengan filter di repo ini.',
+                tr('Tidak ada ekstensi yang cocok dengan filter di repo ini.', 'No extensions in this repo match the filter.'),
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                   fontSize: 13,
@@ -1292,8 +1293,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                             () {
                               final rem = filtered.length - visible.length;
                               return rem > 150
-                                  ? 'Muat +150 lagi (${LanguageCatalog.formatCount(rem)} tersisa)'
-                                  : 'Tampilkan semua $rem tersisa';
+                                  ? tr('Muat +150 lagi (${LanguageCatalog.formatCount(rem)} tersisa)', 'Load 150 more (${LanguageCatalog.formatCount(rem)} left)')
+                                  : tr('Tampilkan semua $rem tersisa', 'Show all $rem remaining');
                             }(),
                           ),
                         )
@@ -1303,7 +1304,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                           }),
                           icon: const Icon(Icons.open_in_new_rounded, size: 18),
                           label: Text(
-                            'Lihat semua ${LanguageCatalog.formatCount(filtered.length)} di ${result.repo.shortDisplayName}',
+                            tr('Lihat semua ${LanguageCatalog.formatCount(filtered.length)} di ${result.repo.shortDisplayName}', 'See all ${LanguageCatalog.formatCount(filtered.length)} in ${result.repo.shortDisplayName}'),
                           ),
                         ),
                 ),
@@ -1339,9 +1340,9 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
               child: EmptyStateView(
                 compact: true,
                 icon: Icons.filter_alt_off_outlined,
-                title: 'Tidak ada ekstensi yang cocok',
+                title: tr('Tidak ada ekstensi yang cocok', 'No matching extensions'),
                 message:
-                    'Coba ubah filter bahasa, aktifkan 18+, atau periksa kata kunci pencarian.',
+                    tr('Coba ubah filter bahasa, aktifkan 18+, atau periksa kata kunci pencarian.', 'Try another language filter, enable 18+, or check the search keyword.'),
                 action: enabledLanguages.isNotEmpty
                     ? FilledButton.tonal(
                         onPressed: () {
@@ -1351,7 +1352,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                                 ),
                               );
                         },
-                        child: const Text('Tampilkan Semua Bahasa'),
+                        child: Text(tr('Tampilkan Semua Bahasa', 'Show all languages')),
                       )
                     : null,
               ),
@@ -1393,10 +1394,10 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     final isInstalling = _installingIds.contains(manifest.id);
 
     final buttonLabel = hasUpdate
-        ? 'Perbarui'
+        ? tr('Perbarui', 'Update')
         : installedFromOtherRepo
-            ? 'Ganti'
-            : 'Pasang';
+            ? tr('Ganti', 'Replace')
+            : tr('Pasang', 'Install');
 
     final langShort = LanguageCatalog.shortCode(manifest.lang);
 
@@ -1429,7 +1430,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                 ),
               ),
             if (otherRepoLabel != null)
-              TextSpan(text: ' • Di $otherRepoLabel'),
+              TextSpan(text: tr(' • Di $otherRepoLabel', ' • In $otherRepoLabel')),
           ],
         ),
         maxLines: 1,
@@ -1487,7 +1488,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     final repo = repoMapByUrl[repoUrl];
     if (repo != null) return repo.shortDisplayName;
     if (repoUrl == 'local-js' || repoUrl == 'local-import' || repoUrl.isEmpty) {
-      return 'Impor Lokal';
+      return tr('Impor Lokal', 'Local import');
     }
     return repoUrl;
   }
@@ -1499,7 +1500,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('${manifest.name} v${manifest.version} terpasang!'),
+          content: Text(tr('${manifest.name} v${manifest.version} terpasang!', '${manifest.name} v${manifest.version} installed!')),
         ),
       );
     } catch (e) {
@@ -1507,14 +1508,14 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       final info = FriendlyError.describe(e);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal memasang ${manifest.name}: ${info.title}'),
+          content: Text(tr('Gagal memasang ${manifest.name}: ${info.title}', 'Failed to install ${manifest.name}: ${info.title}')),
           persist: false,
           showCloseIcon: true,
           action: SnackBarAction(
-            label: 'Lihat detail',
+            label: tr('Lihat detail', 'View details'),
             onPressed: () => FriendlyError.showDetailDialog(
               context,
-              title: 'Detail Error Pemasangan',
+              title: tr('Detail Error Pemasangan', 'Install error details'),
               technicalDetail: info.technicalDetail,
             ),
           ),
@@ -1589,7 +1590,10 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             if (isMulti)
               TextSpan(
                 text:
-                    ' • ${group.enabledCount}/${group.entries.length} bahasa aktif',
+                    tr(
+                      ' • ${group.enabledCount}/${group.entries.length} bahasa aktif',
+                      ' • ${group.enabledCount}/${group.entries.length} languages on',
+                    ),
               )
             else if (!isCompact)
               TextSpan(text: ' • $repoName'),
@@ -1603,7 +1607,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
         children: [
           if (isMulti && !isCompact)
             IconButton(
-              tooltip: 'Atur bahasa aktif (${group.displayName})',
+              tooltip: tr('Atur bahasa aktif (${group.displayName})', 'Set active languages (${group.displayName})'),
               visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.tune_rounded, size: 20),
               onPressed: () => _showPackageLanguagesDialog(context, group),
@@ -1642,8 +1646,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           ),
           IconButton(
             tooltip: isMulti
-                ? 'Hapus seluruh paket ${group.displayName}'
-                : 'Uninstall Extension',
+                ? tr('Hapus seluruh paket ${group.displayName}', 'Remove the whole ${group.displayName} package')
+                : tr('Uninstall Extension', 'Uninstall extension'),
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.delete_outline_rounded, size: 20),
             onPressed: () async {
@@ -1652,7 +1656,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                   .uninstall(group.primary.id);
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('${group.displayName} dihapus')),
+                SnackBar(content: Text(tr('${group.displayName} dihapus', '${group.displayName} removed'))),
               );
             },
           ),
@@ -1771,7 +1775,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
   Future<void> _importExtensionFile() async {
     try {
       final picked = await FilePicker.pickFile(
-        dialogTitle: 'Pilih File Extension (.js / .json)',
+        dialogTitle: tr('Pilih File Extension (.js / .json)', 'Choose extension file (.js / .json)'),
         type: FileType.custom,
         allowedExtensions: const ['json', 'js'],
       );
@@ -1784,7 +1788,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content:
-              Text('$count extension berhasil dipasang dari ${picked.name}!'),
+              Text(tr('$count extension berhasil dipasang dari ${picked.name}!', '$count extensions installed from ${picked.name}!')),
         ),
       );
     } catch (e) {
@@ -1792,14 +1796,14 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       final info = FriendlyError.describe(e);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Gagal impor extension: ${info.title}'),
+          content: Text(tr('Gagal impor extension: ${info.title}', 'Extension import failed: ${info.title}')),
           persist: false,
           showCloseIcon: true,
           action: SnackBarAction(
-            label: 'Lihat detail',
+            label: tr('Lihat detail', 'View details'),
             onPressed: () => FriendlyError.showDetailDialog(
               context,
-              title: 'Detail Error Impor',
+              title: tr('Detail Error Impor', 'Import error details'),
               technicalDetail: info.technicalDetail,
             ),
           ),

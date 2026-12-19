@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../models/source_filter.dart';
+import '../../../core/l10n/app_language.dart';
 
 /// Opens a responsive source filter dialog (desktop) or modal sheet (mobile)
 /// supporting include/exclude genres (tri-state), sort order, checkboxes,
@@ -115,7 +116,7 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
             child: Center(
               child: Text(
-                'Source ini tidak menyediakan filter tambahan.',
+                tr('Sumber ini tidak menyediakan filter tambahan.', 'This source has no extra filters.'),
                 style: TextStyle(color: cs.onSurfaceVariant),
               ),
             ),
@@ -164,7 +165,7 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Filter • ${widget.sourceName}',
+                      tr('Filter • ${widget.sourceName}', 'Filters • ${widget.sourceName}'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
@@ -174,8 +175,8 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                     const SizedBox(height: 1),
                     Text(
                       activeCount > 0
-                          ? '$activeCount filter aktif dipilih'
-                          : 'Atur genre, kecualikan genre, urutan, status & lainnya',
+                          ? tr('$activeCount filter aktif dipilih', '$activeCount filters active')
+                          : tr('Atur genre, kecualikan genre, urutan, status & lainnya', 'Set genres, exclude genres, sort, status & more'),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: activeCount > 0
                                 ? cs.primary
@@ -186,7 +187,7 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                 ),
               ),
               IconButton(
-                tooltip: 'Tutup',
+                tooltip: tr('Tutup', 'Close'),
                 icon: const Icon(Icons.close_rounded, size: 20),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -211,19 +212,19 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
               TextButton.icon(
                 onPressed: activeCount > 0 ? _resetAll : null,
                 icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: const Text('Reset'),
+                label: Text('Reset'),
               ),
               const Spacer(),
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Batal'),
+                child: Text(tr('Batal', 'Cancel')),
               ),
               const SizedBox(width: 8),
               FilledButton.icon(
                 onPressed: () =>
                     Navigator.of(context).pop(_filters.deepClone()),
                 icon: const Icon(Icons.check_rounded, size: 18),
-                label: const Text('Terapkan'),
+                label: Text(tr('Terapkan', 'Apply')),
               ),
             ],
           ),
@@ -377,10 +378,10 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                   context,
                   hintText: filter.hint.isNotEmpty
                       ? filter.hint
-                      : 'Masukkan ${filter.name.toLowerCase()}...',
+                      : tr('Masukkan ${filter.name.toLowerCase()}...', 'Enter ${filter.name.toLowerCase()}...'),
                   suffixIcon: filter.state.isNotEmpty
                       ? IconButton(
-                          tooltip: 'Hapus',
+                          tooltip: tr('Hapus', 'Clear'),
                           icon: const Icon(Icons.clear_rounded, size: 18),
                           onPressed: () {
                             ctrl.clear();
@@ -478,8 +479,8 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                       ),
                       child: Text(
                         filter.selection!.ascending
-                            ? 'Urutan: Naik ↑'
-                            : 'Urutan: Turun ↓',
+                            ? tr('Urutan: Naik ↑', 'Sort: ascending ↑')
+                            : tr('Urutan: Turun ↓', 'Sort: descending ↓'),
                         style: TextStyle(
                           fontSize: 11,
                           color: cs.onSurfaceVariant,
@@ -664,7 +665,7 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Ketuk 1× = Sertakan (✓)  •  Ketuk 2× = Kecualikan (✕)',
+                        tr('Ketuk 1× = Sertakan (✓)  •  Ketuk 2× = Kecualikan (✕)', 'Tap once = include (✓)  •  Tap twice = exclude (✕)'),
                         style: TextStyle(
                           fontSize: 11.5,
                           color: cs.onSurfaceVariant,
@@ -678,7 +679,7 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
               TextField(
                 decoration: _cleanFieldDecoration(
                   context,
-                  hintText: 'Cari di ${group.name}...',
+                  hintText: tr('Cari di ${group.name}...', 'Search ${group.name}...'),
                   prefixIcon: const Icon(Icons.search_rounded, size: 18),
                 ),
                 onChanged: (v) => setState(() => _groupQueries[group.id] = v),
@@ -689,7 +690,7 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 child: Text(
-                  'Tidak ada item cocok dengan "$query".',
+                  tr('Tidak ada item cocok dengan "$query".', 'No items match "$query".'),
                   style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
                 ),
               )

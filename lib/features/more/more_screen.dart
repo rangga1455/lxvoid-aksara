@@ -4,15 +4,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
-import '../../core/utils/friendly_error.dart';
 import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
 import 'app_update_dialog.dart';
-import 'categories_screen.dart';
 import 'changelog_dialog.dart';
+import 'language_picker.dart';
 import 'download_queue_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
+import '../../core/l10n/app_language.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -26,7 +26,7 @@ class MoreScreen extends ConsumerWidget {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('More'),
+        title: Text(tr('Lainnya', 'More')),
       ),
       body: Align(
         alignment: Alignment.topCenter,
@@ -90,7 +90,7 @@ class MoreScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: 2),
                           Text(
-                            'Pembaca manga & komik ringan',
+                            tr('Pembaca manga & komik ringan', 'Lightweight manga & comic reader'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: Theme.of(context)
@@ -114,9 +114,9 @@ class MoreScreen extends ConsumerWidget {
                   Icons.visibility_off_outlined,
                   color: settings.incognitoMode ? cs.primary : cs.onSurfaceVariant,
                 ),
-                title: const Text('Mode Incognito'),
-                subtitle: const Text(
-                  'Jeda pencatatan riwayat baca sementara',
+                title: Text(tr('Mode Incognito', 'Incognito mode')),
+                subtitle: Text(
+                  tr('Jeda pencatatan riwayat baca sementara', 'Pause saving reading history'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -137,10 +137,10 @@ class MoreScreen extends ConsumerWidget {
                   label: Text('$activeDownloads'),
                   child: const Icon(Icons.download_outlined),
                 ),
-                title: 'Antrean Unduhan',
+                title: tr('Antrean Unduhan', 'Download queue'),
                 subtitle: activeDownloads > 0
-                    ? '$activeDownloads chapter sedang diunduh'
-                    : 'Kelola unduhan offline',
+                    ? tr('$activeDownloads chapter sedang diunduh', '$activeDownloads chapters downloading')
+                    : tr('Kelola unduhan offline', 'Manage offline downloads'),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const DownloadQueueScreen(),
@@ -149,20 +149,9 @@ class MoreScreen extends ConsumerWidget {
               ),
               _menuTile(
                 context,
-                icon: const Icon(Icons.label_outline_rounded),
-                title: 'Kategori',
-                subtitle: 'Atur kategori koleksi Library',
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const CategoriesScreen(),
-                  ),
-                ),
-              ),
-              _menuTile(
-                context,
                 icon: const Icon(Icons.insights_rounded),
-                title: 'Statistik',
-                subtitle: 'Ringkasan progres baca & genre favorit',
+                title: tr('Statistik', 'Statistics'),
+                subtitle: tr('Ringkasan progres baca & genre favorit', 'Reading progress & favourite genres'),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const StatsScreen(),
@@ -171,17 +160,17 @@ class MoreScreen extends ConsumerWidget {
               ),
               _menuTile(
                 context,
-                icon: const Icon(Icons.backup_outlined),
-                title: 'Data & Backup',
-                subtitle: 'Cadangkan atau pulihkan koleksi (.json)',
-                onTap: () => _showDataBackupSheet(context, ref),
+                icon: const Icon(Icons.translate_rounded),
+                title: 'Bahasa / Language',
+                subtitle: AppLanguage.fromCode(settings.appLanguage).nativeName,
+                onTap: () => showAppLanguagePicker(context, ref),
               ),
               const Divider(height: 1, indent: 56),
               _menuTile(
                 context,
                 icon: const Icon(Icons.settings_outlined),
-                title: 'Pengaturan',
-                subtitle: 'Tampilan, pembaca, jaringan & keamanan',
+                title: tr('Pengaturan', 'Settings'),
+                subtitle: tr('Tampilan, pembaca, jaringan & keamanan', 'Appearance, reader, network & security'),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => const SettingsScreen(),
@@ -192,14 +181,14 @@ class MoreScreen extends ConsumerWidget {
                 _menuTile(
                   context,
                   icon: const Icon(Icons.keyboard_outlined),
-                  title: 'Shortcut Keyboard',
-                  subtitle: 'Daftar tombol cepat pembaca di Windows',
+                  title: tr('Shortcut Keyboard', 'Keyboard shortcuts'),
+                  subtitle: tr('Daftar tombol cepat pembaca di Windows', 'Reader hotkeys on Windows'),
                   onTap: () => _showShortcutsDialog(context),
                 ),
               _menuTile(
                 context,
                 icon: const Icon(Icons.info_outline_rounded),
-                title: 'Tentang',
+                title: tr('Tentang', 'About'),
                 subtitle: '${AppConstants.appName} v${AppConstants.appVersion}',
                 onTap: () => _showAboutApp(context, ref),
               ),
@@ -244,122 +233,6 @@ class MoreScreen extends ConsumerWidget {
     );
   }
 
-  void _showDataBackupSheet(BuildContext context, WidgetRef ref) {
-    final messenger = ScaffoldMessenger.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (sheetCtx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text(
-                'Data & Backup',
-                style: Theme.of(sheetCtx)
-                    .textTheme
-                    .titleMedium
-                    ?.copyWith(fontWeight: FontWeight.w700),
-              ),
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-              leading: const Icon(Icons.upload_file_outlined),
-              title: const Text('Buat Cadangan (.json)'),
-              subtitle: const Text(
-                'Ekspor Library, progres, riwayat & repo',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              onTap: () async {
-                Navigator.pop(sheetCtx);
-                try {
-                  final path = await ref
-                      .read(backupServiceProvider)
-                      .exportBackupToFile();
-                  if (path != null) {
-                    messenger.showSnackBar(
-                      SnackBar(content: Text('Backup disimpan ke: $path')),
-                    );
-                  }
-                } catch (e) {
-                  final info = FriendlyError.describe(e);
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text('Gagal membuat backup: ${info.title}'),
-                      persist: false,
-                      showCloseIcon: true,
-                      action: SnackBarAction(
-                        label: 'Lihat detail',
-                        onPressed: () => FriendlyError.showDetailDialog(
-                          context,
-                          title: 'Detail Error Backup',
-                          technicalDetail: info.technicalDetail,
-                        ),
-                      ),
-                    ),
-                  );
-                }
-              },
-            ),
-            ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
-              leading: const Icon(Icons.restore_rounded),
-              title: const Text('Pulihkan dari Backup (.json)'),
-              subtitle: const Text(
-                'Muat koleksi & pengaturan dari file cadangan',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              onTap: () async {
-                Navigator.pop(sheetCtx);
-                try {
-                  final ok = await ref
-                      .read(backupServiceProvider)
-                      .restoreBackupFromFile();
-                  if (ok) {
-                    ref.invalidate(libraryProvider);
-                    ref.invalidate(categoriesProvider);
-                    ref.invalidate(updatesProvider);
-                    ref.invalidate(historyProvider);
-                    ref.invalidate(extensionReposProvider);
-                    ref.invalidate(installedExtensionsProvider);
-                    ref.invalidate(settingsProvider);
-                    messenger.showSnackBar(
-                      const SnackBar(
-                        content: Text('Backup berhasil dipulihkan!'),
-                      ),
-                    );
-                  }
-                } catch (e) {
-                  final info = FriendlyError.describe(e);
-                  messenger.showSnackBar(
-                    SnackBar(
-                      content: Text('Gagal memulihkan backup: ${info.title}'),
-                      persist: false,
-                      showCloseIcon: true,
-                      action: SnackBarAction(
-                        label: 'Lihat detail',
-                        onPressed: () => FriendlyError.showDetailDialog(
-                          context,
-                          title: 'Detail Error Restore',
-                          technicalDetail: info.technicalDetail,
-                        ),
-                      ),
-                    ),
-                  );
-                }
-              },
-            ),
-            const SizedBox(height: 12),
-          ],
-        ),
-      ),
-    );
-  }
-
   void _showAboutApp(BuildContext context, WidgetRef ref) {
     showAboutDialog(
       context: context,
@@ -375,9 +248,11 @@ class MoreScreen extends ConsumerWidget {
         ),
       ),
       children: [
-        const Text(
-          'Pembaca manga & komik lintas platform (Android & Windows) ringan bagian dari ekosistem Lxvoid. '
-          'Mendukung sistem extension modular lintas platform, DNS over HTTPS (DoH), Local Source (.cbz/.zip/folder), offline downloads, dan manajemen RAM ketat.',
+        Text(
+          tr(
+            'Pembaca manga & komik lintas platform (Android & Windows) yang ringan, bagian dari ekosistem Lxvoid. Mendukung extension modular, DNS over HTTPS (DoH), Local Source (.cbz/.zip/folder), unduhan offline, dan manajemen RAM ketat.',
+            'A lightweight cross-platform (Android & Windows) manga & comic reader, part of the Lxvoid ecosystem. Supports modular extensions, DNS over HTTPS (DoH), Local Source (.cbz/.zip/folder), offline downloads and strict RAM management.',
+          ),
         ),
         const SizedBox(height: 14),
         FilledButton.tonalIcon(
@@ -386,7 +261,7 @@ class MoreScreen extends ConsumerWidget {
             checkAndPromptAppUpdate(context, ref, manual: true);
           },
           icon: const Icon(Icons.system_update_rounded, size: 18),
-          label: const Text('Periksa Pembaruan'),
+          label: Text(tr('Periksa Pembaruan', 'Check for updates')),
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
@@ -395,7 +270,7 @@ class MoreScreen extends ConsumerWidget {
             showFullChangelog(context);
           },
           icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-          label: const Text('Riwayat Perubahan'),
+          label: Text(tr('Riwayat Perubahan', 'Changelog')),
         ),
       ],
     );
@@ -405,32 +280,32 @@ class MoreScreen extends ConsumerWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Shortcut Keyboard Reader'),
-        content: const Column(
+        title: Text(tr('Shortcut Keyboard Reader', 'Reader keyboard shortcuts')),
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('• Panah Kiri / Kanan atau A / D : Pindah halaman'),
+            Text(tr('• Panah Kiri / Kanan atau A / D : Pindah halaman', '• Left / Right arrow or A / D : Turn page')),
             SizedBox(height: 6),
-            Text('• Panah Atas / Bawah atau W / S : Scroll Webtoon'),
+            Text(tr('• Panah Atas / Bawah atau W / S : Scroll Webtoon', '• Up / Down arrow or W / S : Scroll webtoon')),
             SizedBox(height: 6),
-            Text('• PageUp / PageDown : Chapter sebelumnya / berikutnya'),
+            Text(tr('• PageUp / PageDown : Chapter sebelumnya / berikutnya', '• PageUp / PageDown : Previous / next chapter')),
             SizedBox(height: 6),
-            Text('• Space / H / F : Tampilkan atau sembunyikan HUD'),
+            Text(tr('• Space / H / F : Tampilkan atau sembunyikan HUD', '• Space / H / F : Show or hide HUD')),
             SizedBox(height: 6),
-            Text('• P : Mulai / jeda Auto-Scroll Webtoon'),
+            Text(tr('• P : Mulai / jeda Auto-Scroll Webtoon', '• P : Start / pause webtoon auto-scroll')),
             SizedBox(height: 6),
-            Text('• + / - / 0 : Perbesar / perkecil / reset zoom Webtoon'),
+            Text(tr('• + / - / 0 : Perbesar / perkecil / reset zoom Webtoon', '• + / - / 0 : Zoom in / out / reset webtoon')),
             SizedBox(height: 6),
-            Text('• Scroll Mouse : Gulir atau ganti halaman'),
+            Text(tr('• Scroll Mouse : Gulir atau ganti halaman', '• Mouse wheel : Scroll or turn page')),
             SizedBox(height: 6),
-            Text('• Esc : Keluar dari Reader'),
+            Text(tr('• Esc : Keluar dari Reader', '• Esc : Exit reader')),
           ],
         ),
         actions: [
           FilledButton.tonal(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
+            child: Text(tr('Tutup', 'Close')),
           ),
         ],
       ),

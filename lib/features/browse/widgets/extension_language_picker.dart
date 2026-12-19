@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/language_catalog.dart';
 import '../../../providers/app_providers.dart';
+import '../../../core/l10n/app_language.dart';
 
 /// Opens a responsive multi-select (or single-select) language picker for
 /// Extensions and Sources, persisting the selection in [settingsProvider].
@@ -215,15 +216,15 @@ class _ExtensionLanguagePickerContentState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Atur Bahasa Extension',
+                      tr('Atur Bahasa Extension', 'Extension languages'),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                     ),
                     Text(
                       widget.scopeLabel != null
-                          ? 'Centang banyak bahasa atau pilih 1 saja • ${widget.scopeLabel}'
-                          : 'Centang beberapa bahasa sekaligus, pilih 1 saja, atau tampilkan semua.',
+                          ? tr('Centang banyak bahasa atau pilih 1 saja • ${widget.scopeLabel}', 'Tick several languages or pick just one • ${widget.scopeLabel}')
+                          : tr('Centang beberapa bahasa sekaligus, pilih 1 saja, atau tampilkan semua.', 'Tick several languages, pick just one, or show all.'),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: cs.onSurfaceVariant,
                           ),
@@ -232,7 +233,7 @@ class _ExtensionLanguagePickerContentState
                 ),
               ),
               IconButton(
-                tooltip: 'Tutup',
+                tooltip: tr('Tutup', 'Close'),
                 icon: const Icon(Icons.close_rounded),
                 onPressed: () => Navigator.of(context).pop(),
               ),
@@ -245,11 +246,11 @@ class _ExtensionLanguagePickerContentState
           child: TextField(
             controller: _searchCtrl,
             decoration: InputDecoration(
-              hintText: 'Cari bahasa (Indonesia, English, PT, Jepang)...',
+              hintText: tr('Cari bahasa (Indonesia, English, PT, Jepang)...', 'Search languages (Indonesian, English, PT, Japanese)...'),
               prefixIcon: const Icon(Icons.search_rounded, size: 20),
               suffixIcon: _query.isNotEmpty
                   ? IconButton(
-                      tooltip: 'Hapus pencarian',
+                      tooltip: tr('Hapus pencarian', 'Clear search'),
                       icon: const Icon(Icons.clear_rounded, size: 18),
                       onPressed: () {
                         _searchCtrl.clear();
@@ -270,19 +271,19 @@ class _ExtensionLanguagePickerContentState
             padding: const EdgeInsets.symmetric(horizontal: 16),
             children: [
               _PresetChip(
-                label: 'Semua Bahasa',
+                label: tr('Semua Bahasa', 'All languages'),
                 selected: _selected.isEmpty,
                 onTap: () => setState(() => _selected.clear()),
               ),
               const SizedBox(width: 6),
               _PresetChip(
-                label: 'ID saja',
+                label: tr('ID saja', 'ID only'),
                 selected: _matchesPreset({'id'}),
                 onTap: () => setState(() => _selected = {'id'}),
               ),
               const SizedBox(width: 6),
               _PresetChip(
-                label: 'EN saja',
+                label: tr('EN saja', 'EN only'),
                 selected: _matchesPreset({'en'}),
                 onTap: () => setState(() => _selected = {'en'}),
               ),
@@ -308,7 +309,7 @@ class _ExtensionLanguagePickerContentState
           child: languages.isEmpty
               ? Center(
                   child: Text(
-                    'Bahasa "$_query" tidak ditemukan.',
+                    tr('Bahasa "$_query" tidak ditemukan.', 'Language "$_query" not found.'),
                     style: TextStyle(color: cs.onSurfaceVariant),
                   ),
                 )
@@ -384,8 +385,8 @@ class _ExtensionLanguagePickerContentState
                                   ),
                                   Text(
                                     count > 0
-                                        ? '${LanguageCatalog.formatCount(count)} ekstensi'
-                                        : '0 ekstensi di repo saat ini',
+                                        ? tr('${LanguageCatalog.formatCount(count)} ekstensi', '${LanguageCatalog.formatCount(count)} extensions')
+                                        : tr('0 ekstensi di repo saat ini', '0 extensions in current repos'),
                                     style: Theme.of(context)
                                         .textTheme
                                         .bodySmall
@@ -407,7 +408,7 @@ class _ExtensionLanguagePickerContentState
                               ),
                               onPressed: () => _selectOnly(code),
                               child: Text(
-                                _matchesPreset({code}) ? 'Terpilih' : 'Hanya ini',
+                                _matchesPreset({code}) ? tr('Terpilih', 'Selected') : tr('Hanya ini', 'Only this'),
                                 style: const TextStyle(fontSize: 12),
                               ),
                             ),
@@ -432,8 +433,8 @@ class _ExtensionLanguagePickerContentState
                   children: [
                     Text(
                       selectedSorted.isEmpty
-                          ? 'Semua bahasa ditampilkan'
-                          : '${selectedSorted.length} bahasa dipilih',
+                          ? tr('Semua bahasa ditampilkan', 'All languages shown')
+                          : tr('${selectedSorted.length} bahasa dipilih', '${selectedSorted.length} languages selected'),
                       style: const TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: 13,
@@ -463,12 +464,12 @@ class _ExtensionLanguagePickerContentState
               const SizedBox(width: 4),
               TextButton(
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Batal'),
+                child: Text(tr('Batal', 'Cancel')),
               ),
               const SizedBox(width: 6),
               FilledButton(
                 onPressed: _applyAndClose,
-                child: const Text('Terapkan'),
+                child: Text(tr('Terapkan', 'Apply')),
               ),
             ],
           ),

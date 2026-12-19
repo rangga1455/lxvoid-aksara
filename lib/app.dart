@@ -12,6 +12,7 @@ import 'core/utils/security_guard.dart';
 import 'features/shell/main_shell.dart';
 import 'models/app_settings.dart';
 import 'models/enums.dart';
+import 'core/l10n/app_language.dart';
 import 'providers/app_providers.dart';
 import 'services/suwayomi_bridge_service.dart';
 
@@ -22,6 +23,8 @@ class KomiFlowApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider).value ?? const AppSettings();
     final isAmoled = settings.themeOption == AppThemeOption.amoled;
+    final language = AppLanguage.fromCode(settings.appLanguage);
+    AppLang.current = language;
 
     return MaterialApp(
       title: AppConstants.appName,
@@ -29,7 +32,11 @@ class KomiFlowApp extends ConsumerWidget {
       themeMode: AppTheme.resolveThemeMode(settings.themeOption),
       theme: AppTheme.buildLight(settings.accentOption),
       darkTheme: AppTheme.buildDark(settings.accentOption, amoled: isAmoled),
-      home: const _AppSecurityGate(child: MainShell()),
+      // Re-keying the shell (not MaterialApp) refreshes every tab in the new
+      // language without re-creating the PIN gate, so the app stays unlocked.
+      home: _AppSecurityGate(
+        child: MainShell(key: ValueKey('shell-${language.code}')),
+      ),
     );
   }
 }
@@ -137,7 +144,7 @@ class _AppSecurityGateState extends ConsumerState<_AppSecurityGate>
     final remaining = _remainingLockoutSeconds;
     if (remaining > 0) {
       setState(() {
-        _pinError = 'Terlalu banyak percobaan salah. Tunggu $remaining detik.';
+        _pinError = tr('Terlalu banyak percobaan salah. Tunggu $remaining detik.', 'Too many wrong attempts. Wait $remaining seconds.');
       });
       return;
     }
@@ -187,14 +194,14 @@ class _AppSecurityGateState extends ConsumerState<_AppSecurityGate>
       setState(() {
         _verifyingPin = false;
         _pinError =
-            'Terlalu banyak percobaan salah. Tunggu $_remainingLockoutSeconds detik.';
+            tr('Terlalu banyak percobaan salah. Tunggu $_remainingLockoutSeconds detik.', 'Too many wrong attempts. Wait $_remainingLockoutSeconds seconds.');
         _pinCtrl.clear();
       });
     } else {
       final left = _maxFailedAttempts - _failedAttempts;
       setState(() {
         _verifyingPin = false;
-        _pinError = 'PIN salah ($left kesempatan tersisa sebelum jeda)';
+        _pinError = tr('PIN salah ($left kesempatan tersisa sebelum jeda)', 'Wrong PIN ($left attempts left before a pause)');
         _pinCtrl.clear();
       });
     }
@@ -256,7 +263,7 @@ class _AppSecurityGateState extends ConsumerState<_AppSecurityGate>
                       height: 68,
                     ),
                     const SizedBox(height: 10),
-                    const Text('${AppConstants.appName} Diamankan'),
+                    Text(tr('${AppConstants.appName} Diamankan', '${AppConstants.appName} secured')),
                   ],
                 ),
               ),
@@ -281,7 +288,7 @@ class _AppSecurityGateState extends ConsumerState<_AppSecurityGate>
                         ),
                         const SizedBox(height: 14),
                         Text(
-                          '${AppConstants.appName} Terkunci',
+                          tr('${AppConstants.appName} Terkunci', '${AppConstants.appName} locked'),
                           style: Theme.of(context)
                               .textTheme
                               .titleLarge
@@ -290,8 +297,8 @@ class _AppSecurityGateState extends ConsumerState<_AppSecurityGate>
                         const SizedBox(height: 6),
                         Text(
                           lockoutSec > 0
-                              ? 'Terkunci sementara ($lockoutSec dtk)'
-                              : 'Masukkan PIN untuk melanjutkan',
+                              ? tr('Terkunci sementara ($lockoutSec dtk)', 'Temporarily locked ($lockoutSec s)')
+                              : tr('Masukkan PIN untuk melanjutkan', 'Enter your PIN to continue'),
                           style: Theme.of(context).textTheme.bodyMedium,
                         ),
                         const SizedBox(height: 18),
@@ -325,8 +332,8 @@ class _AppSecurityGateState extends ConsumerState<_AppSecurityGate>
                                   )
                                 : Text(
                                     lockoutSec > 0
-                                        ? 'Tunggu $lockoutSec dtk'
-                                        : 'Buka Kunci',
+                                        ? tr('Tunggu $lockoutSec dtk', 'Wait $lockoutSec s')
+                                        : tr('Buka Kunci', 'Unlock'),
                                   ),
                           ),
                         ),

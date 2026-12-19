@@ -14,6 +14,7 @@ import '../more/app_update_dialog.dart';
 import '../more/changelog_dialog.dart';
 import '../more/more_screen.dart';
 import '../updates/updates_screen.dart';
+import '../../core/l10n/app_language.dart';
 
 class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
@@ -23,9 +24,12 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 class _MainShellState extends ConsumerState<MainShell> {
-  int _selectedIndex = 0;
+  // Kept across rebuilds of the shell (it is re-created when the app
+  // language changes) so the user stays on the same tab.
+  static int _lastSelectedIndex = 0;
+  static bool _startupChecksDone = false;
+  int _selectedIndex = _lastSelectedIndex;
   StreamSubscription<String>? _notifRouteSub;
-  bool _startupUpdateChecked = false;
 
   @override
   void initState() {
@@ -51,9 +55,9 @@ class _MainShellState extends ConsumerState<MainShell> {
       _handleNotificationRoute(pending);
     }
 
-    if (!_startupUpdateChecked &&
+    if (!_startupChecksDone &&
         !Platform.environment.containsKey('FLUTTER_TEST')) {
-      _startupUpdateChecked = true;
+      _startupChecksDone = true;
       // "Yang Baru" first, so it never stacks on top of the update dialog.
       await showWhatsNewIfUpdated(context, ref);
       if (!mounted) return;
@@ -68,11 +72,16 @@ class _MainShellState extends ConsumerState<MainShell> {
   void _handleNotificationRoute(String route) {
     if (!mounted) return;
     if (route == AppUpdatePlatformService.routeUpdates) {
-      setState(() => _selectedIndex = 1);
+      _selectTab(1);
       ref.invalidate(updatesProvider);
     } else if (route == AppUpdatePlatformService.routeAppUpdate) {
       checkAndPromptAppUpdate(context, ref, manual: true).ignore();
     }
+  }
+
+  void _selectTab(int index) {
+    _lastSelectedIndex = index;
+    setState(() => _selectedIndex = index);
   }
 
   @override
@@ -83,7 +92,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     final activeDownloads = downloadState?.activeCount ?? 0;
 
     final screens = <Widget>[
-      LibraryScreen(onJumpToBrowse: () => setState(() => _selectedIndex = 3)),
+      LibraryScreen(onJumpToBrowse: () => _selectTab(3)),
       const UpdatesScreen(),
       const HistoryScreen(),
       const BrowseScreen(),
@@ -117,7 +126,10 @@ class _MainShellState extends ConsumerState<MainShell> {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Mode Incognito Aktif — Riwayat baca tidak dicatat',
+                      tr(
+                        'Mode Incognito Aktif — Riwayat baca tidak dicatat',
+                        'Incognito on — reading history is not saved',
+                      ),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.w600,
@@ -200,27 +212,27 @@ class _MainShellState extends ConsumerState<MainShell> {
                   ],
                 ),
               ),
-              onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+              onDestinationSelected: _selectTab,
               destinations: [
-                const NavigationRailDestination(
-                  icon: Icon(Icons.collections_bookmark_outlined),
-                  selectedIcon: Icon(Icons.collections_bookmark),
-                  label: Text('Library'),
+                NavigationRailDestination(
+                  icon: const Icon(Icons.collections_bookmark_outlined),
+                  selectedIcon: const Icon(Icons.collections_bookmark),
+                  label: Text(tr('Koleksi', 'Library')),
                 ),
-                const NavigationRailDestination(
-                  icon: Icon(Icons.new_releases_outlined),
-                  selectedIcon: Icon(Icons.new_releases),
-                  label: Text('Updates'),
+                NavigationRailDestination(
+                  icon: const Icon(Icons.new_releases_outlined),
+                  selectedIcon: const Icon(Icons.new_releases),
+                  label: Text(tr('Update', 'Updates')),
                 ),
-                const NavigationRailDestination(
-                  icon: Icon(Icons.history_outlined),
-                  selectedIcon: Icon(Icons.history),
-                  label: Text('History'),
+                NavigationRailDestination(
+                  icon: const Icon(Icons.history_outlined),
+                  selectedIcon: const Icon(Icons.history),
+                  label: Text(tr('Riwayat', 'History')),
                 ),
-                const NavigationRailDestination(
-                  icon: Icon(Icons.explore_outlined),
-                  selectedIcon: Icon(Icons.explore),
-                  label: Text('Browse'),
+                NavigationRailDestination(
+                  icon: const Icon(Icons.explore_outlined),
+                  selectedIcon: const Icon(Icons.explore),
+                  label: Text(tr('Jelajah', 'Browse')),
                 ),
                 NavigationRailDestination(
                   icon: Badge(
@@ -233,7 +245,7 @@ class _MainShellState extends ConsumerState<MainShell> {
                     label: Text('$activeDownloads'),
                     child: const Icon(Icons.more_horiz),
                   ),
-                  label: const Text('More'),
+                  label: Text(tr('Lainnya', 'More')),
                 ),
               ],
             ),
@@ -248,27 +260,27 @@ class _MainShellState extends ConsumerState<MainShell> {
       body: bodyContent,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
+        onDestinationSelected: _selectTab,
         destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.collections_bookmark_outlined),
-            selectedIcon: Icon(Icons.collections_bookmark),
-            label: 'Library',
+          NavigationDestination(
+            icon: const Icon(Icons.collections_bookmark_outlined),
+            selectedIcon: const Icon(Icons.collections_bookmark),
+            label: tr('Koleksi', 'Library'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.new_releases_outlined),
-            selectedIcon: Icon(Icons.new_releases),
-            label: 'Updates',
+          NavigationDestination(
+            icon: const Icon(Icons.new_releases_outlined),
+            selectedIcon: const Icon(Icons.new_releases),
+            label: tr('Update', 'Updates'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.history_outlined),
-            selectedIcon: Icon(Icons.history),
-            label: 'History',
+          NavigationDestination(
+            icon: const Icon(Icons.history_outlined),
+            selectedIcon: const Icon(Icons.history),
+            label: tr('Riwayat', 'History'),
           ),
-          const NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Browse',
+          NavigationDestination(
+            icon: const Icon(Icons.explore_outlined),
+            selectedIcon: const Icon(Icons.explore),
+            label: tr('Jelajah', 'Browse'),
           ),
           NavigationDestination(
             icon: Badge(
@@ -281,7 +293,7 @@ class _MainShellState extends ConsumerState<MainShell> {
               label: Text('$activeDownloads'),
               child: const Icon(Icons.more_horiz),
             ),
-            label: 'More',
+            label: tr('Lainnya', 'More'),
           ),
         ],
       ),

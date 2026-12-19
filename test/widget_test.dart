@@ -43,8 +43,8 @@ void main() {
     await tester.pump();
 
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(find.text('Library'), findsWidgets);
-    expect(find.text('Browse'), findsWidgets);
+    expect(find.text('Koleksi'), findsWidgets);
+    expect(find.text('Jelajah'), findsWidgets);
 
     // Test desktop/Windows layout (NavigationRail)
     tester.view.physicalSize = const Size(1280, 800);
@@ -69,11 +69,11 @@ void main() {
 
     expect(find.text('Pengaturan'), findsOneWidget);
     expect(find.text('Tampilan'), findsOneWidget);
-    expect(find.text('Pustaka'), findsOneWidget);
+    expect(find.text('Koleksi'), findsOneWidget);
     expect(find.text('Pembaca'), findsOneWidget);
     expect(find.text('Unduhan'), findsOneWidget);
     expect(find.text('Sinkronisasi'), findsOneWidget);
-    expect(find.text('Jelajahi'), findsOneWidget);
+    expect(find.text('Jelajah'), findsOneWidget);
 
     // Trigger live settings search
     await tester.tap(find.byIcon(Icons.search));

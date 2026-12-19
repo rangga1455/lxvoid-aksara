@@ -1,17 +1,21 @@
 import '../../models/enums.dart';
 import '../../models/manga.dart';
 import '../../models/source_filter.dart';
+import '../../core/l10n/app_language.dart';
 
 /// Status choice offered by Global Search. Applied through a source's own
 /// "Status" filter when it has one, otherwise to the results that report a
 /// status.
 enum GlobalStatusFilter {
-  any('Semua'),
-  ongoing('Berlangsung'),
-  completed('Tamat');
+  any('Semua', 'Any'),
+  ongoing('Berlangsung', 'Ongoing'),
+  completed('Tamat', 'Completed');
 
-  const GlobalStatusFilter(this.label);
-  final String label;
+  const GlobalStatusFilter(this._labelId, this._labelEn);
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
 }
 
 /// Genres offered before any source filter list has been loaded.

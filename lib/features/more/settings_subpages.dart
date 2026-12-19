@@ -19,7 +19,9 @@ import 'app_update_dialog.dart';
 import 'changelog_dialog.dart';
 import 'categories_screen.dart';
 import 'download_queue_screen.dart';
+import 'language_picker.dart';
 import 'settings_screen.dart';
+import '../../core/l10n/app_language.dart';
 
 class SettingsCategoryBody extends ConsumerStatefulWidget {
   const SettingsCategoryBody({super.key, required this.category});
@@ -103,14 +105,23 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Tema'),
+        _sectionHeader(context, tr('Bahasa', 'Language')),
+        ListTile(
+          key: const ValueKey('settings-app-language'),
+          leading: const Icon(Icons.translate_rounded),
+          title: const Text('Bahasa / Language'),
+          subtitle: Text(AppLanguage.fromCode(settings.appLanguage).nativeName),
+          onTap: () => showAppLanguagePicker(context, ref),
+        ),
+        const Divider(),
+        _sectionHeader(context, tr('Tema', 'Theme')),
         ListTile(
           leading: const Icon(Icons.brightness_6_outlined),
-          title: const Text('Mode Tema'),
+          title: Text(tr('Mode Tema', 'Theme mode')),
           subtitle: Text(settings.themeOption.label),
           onTap: () => _showChoiceDialog<AppThemeOption>(
             context: context,
-            title: 'Pilih Mode Tema',
+            title: tr('Pilih Mode Tema', 'Choose theme mode'),
             options: AppThemeOption.values,
             current: settings.themeOption,
             labelOf: (e) => e.label,
@@ -124,7 +135,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Warna Aksen',
+                tr('Warna Aksen', 'Accent color'),
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w500,
                     ),
@@ -161,14 +172,14 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ),
         ),
         const Divider(),
-        _sectionHeader(context, 'Tanggal & Waktu'),
+        _sectionHeader(context, tr('Tanggal & Waktu', 'Date & time')),
         ListTile(
           leading: const Icon(Icons.calendar_today_outlined),
-          title: const Text('Format Tanggal'),
+          title: Text(tr('Format Tanggal', 'Date format')),
           subtitle: Text(settings.dateFormatOption.label),
           onTap: () => _showChoiceDialog<DateFormatOption>(
             context: context,
-            title: 'Format Tanggal',
+            title: tr('Format Tanggal', 'Date format'),
             options: DateFormatOption.values,
             current: settings.dateFormatOption,
             labelOf: (e) => e.label,
@@ -193,11 +204,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Kategori'),
+        _sectionHeader(context, tr('Kategori', 'Categories')),
         ListTile(
           leading: const Icon(Icons.label_outline_rounded),
-          title: const Text('Kelola Kategori'),
-          subtitle: Text('${categories.length} kategori tersedia'),
+          title: Text(tr('Kelola Kategori', 'Manage categories')),
+          subtitle: Text(tr('${categories.length} kategori tersedia', '${categories.length} categories')),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
             Navigator.of(context).push(
@@ -208,14 +219,14 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           },
         ),
         const Divider(),
-        _sectionHeader(context, 'Tampilan & Urutan'),
+        _sectionHeader(context, tr('Tampilan & Urutan', 'Display & order')),
         ListTile(
           leading: const Icon(Icons.grid_view_outlined),
-          title: const Text('Mode Tampilan Default'),
+          title: Text(tr('Mode Tampilan Default', 'Default display mode')),
           subtitle: Text(settings.libraryDisplayMode.label),
           onTap: () => _showChoiceDialog<LibraryDisplayMode>(
             context: context,
-            title: 'Mode Tampilan Pustaka',
+            title: tr('Mode Tampilan Koleksi', 'Library display mode'),
             options: LibraryDisplayMode.values,
             current: settings.libraryDisplayMode,
             labelOf: (e) => e.label,
@@ -225,13 +236,13 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         ListTile(
           leading: const Icon(Icons.sort_rounded),
-          title: const Text('Urutan Default'),
+          title: Text(tr('Urutan Default', 'Default sort')),
           subtitle: Text(
-            '${settings.librarySortBy.label} (${settings.librarySortAscending ? 'Menaik' : 'Menurun'})',
+            '${settings.librarySortBy.label} (${settings.librarySortAscending ? tr('Menaik', 'Ascending') : tr('Menurun', 'Descending')})',
           ),
           onTap: () => _showChoiceDialog<LibrarySortBy>(
             context: context,
-            title: 'Urutan Default Pustaka',
+            title: tr('Urutan Default Koleksi', 'Default library sort'),
             options: LibrarySortBy.values,
             current: settings.librarySortBy,
             labelOf: (e) => e.label,
@@ -247,11 +258,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Jumlah Kolom Grid'),
+                  Text(tr('Jumlah Kolom Grid', 'Grid columns')),
                   Text(
                     settings.gridColumns == 0
-                        ? 'Otomatis'
-                        : '${settings.gridColumns} kolom',
+                        ? tr('Otomatis', 'Automatic')
+                        : tr('${settings.gridColumns} kolom', '${settings.gridColumns} columns'),
                     style: TextStyle(
                       color: Theme.of(context).colorScheme.primary,
                       fontWeight: FontWeight.bold,
@@ -276,19 +287,19 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.confirmation_number_outlined),
-          title: const Text('Tampilkan Badge Unread & Unduhan'),
-          subtitle: const Text('Menampilkan jumlah chapter di sudut cover'),
+          title: Text(tr('Tampilkan Badge Unread & Unduhan', 'Show unread & download badges')),
+          subtitle: Text(tr('Menampilkan jumlah chapter di sudut cover', 'Shows chapter counts on the cover corner')),
           value: settings.showLibraryBadges,
           onChanged: (v) =>
               notifier.updateSettings((s) => s.copyWith(showLibraryBadges: v)),
         ),
         const Divider(),
-        _sectionHeader(context, 'Pembaruan Global'),
+        _sectionHeader(context, tr('Pembaruan Global', 'Global update')),
         SwitchListTile(
           secondary: const Icon(Icons.filter_alt_outlined),
-          title: const Text('Lewati Komik Berstatus Tamat'),
-          subtitle: const Text(
-            'Hanya periksa chapter baru untuk komik yang masih berlangsung agar lebih cepat',
+          title: Text(tr('Lewati Komik Berstatus Tamat', 'Skip completed comics')),
+          subtitle: Text(
+            tr('Hanya periksa chapter baru untuk komik yang masih berlangsung agar lebih cepat', 'Only check ongoing comics for new chapters, for speed'),
           ),
           value: settings.updateOnlyOngoing,
           onChanged: (v) =>
@@ -297,13 +308,13 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         if (Platform.isAndroid) ...[
           ListTile(
             leading: const Icon(Icons.notifications_active_outlined),
-            title: const Text('Pembaruan Otomatis di Latar Belakang'),
+            title: Text(tr('Pembaruan Otomatis di Latar Belakang', 'Automatic background updates')),
             subtitle: Text(
               _formatBgInterval(settings.backgroundUpdateIntervalHours),
             ),
             onTap: () => _showChoiceDialog<int>(
               context: context,
-              title: 'Jadwal Cek Chapter Otomatis',
+              title: tr('Jadwal Cek Chapter Otomatis', 'Automatic chapter check schedule'),
               options: const [0, 6, 12, 24],
               current: settings.backgroundUpdateIntervalHours,
               labelOf: _formatBgInterval,
@@ -313,9 +324,9 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                       .requestNotificationPermission();
                   if (!granted && context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
+                      SnackBar(
                         content: Text(
-                          'Izin notifikasi belum aktif — aktifkan di Pengaturan HP agar notif chapter baru muncul.',
+                          tr('Izin notifikasi belum aktif — aktifkan di Pengaturan HP agar notif chapter baru muncul.', 'Notification permission is off — enable it in phone settings to get new-chapter notifications.'),
                         ),
                       ),
                     );
@@ -334,8 +345,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                     SnackBar(
                       content: Text(
                         hours == 0
-                            ? 'Pembaruan latar belakang dimatikan.'
-                            : 'Jadwal cek chapter aktif (${_formatBgInterval(hours)}).',
+                            ? tr('Pembaruan latar belakang dimatikan.', 'Background updates turned off.')
+                            : tr('Jadwal cek chapter aktif (${_formatBgInterval(hours)}).', 'Chapter check scheduled (${_formatBgInterval(hours)}).'),
                       ),
                     ),
                   );
@@ -346,8 +357,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           if (settings.backgroundUpdateIntervalHours > 0) ...[
             SwitchListTile(
               secondary: const Icon(Icons.wifi_rounded),
-              title: const Text('Hanya Saat Terhubung Wi-Fi'),
-              subtitle: const Text('Hemat kuota seluler saat cek chapter otomatis'),
+              title: Text(tr('Hanya Saat Terhubung Wi-Fi', 'Only on Wi-Fi')),
+              subtitle: Text(tr('Hemat kuota seluler saat cek chapter otomatis', 'Save mobile data during automatic checks')),
               value: settings.backgroundUpdateWifiOnly,
               onChanged: (v) async {
                 final updated = settings.copyWith(backgroundUpdateWifiOnly: v);
@@ -360,8 +371,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ),
             SwitchListTile(
               secondary: const Icon(Icons.battery_charging_full_rounded),
-              title: const Text('Hanya Saat Mengisi Daya'),
-              subtitle: const Text('Hemat baterai saat HP tidak dicas'),
+              title: Text(tr('Hanya Saat Mengisi Daya', 'Only while charging')),
+              subtitle: Text(tr('Hemat baterai saat HP tidak dicas', 'Save battery when not charging')),
               value: settings.backgroundUpdateOnlyCharging,
               onChanged: (v) async {
                 final updated =
@@ -376,17 +387,17 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ],
           ListTile(
             leading: const Icon(Icons.notification_add_outlined),
-            title: const Text('Tes Notifikasi Chapter'),
-            subtitle: const Text('Kirim notifikasi contoh untuk memastikan izin aktif'),
+            title: Text(tr('Tes Notifikasi Chapter', 'Test chapter notification')),
+            subtitle: Text(tr('Kirim notifikasi contoh untuk memastikan izin aktif', 'Send a sample notification to check permission')),
             onTap: () async {
               final granted = await AppUpdatePlatformService.instance
                   .requestNotificationPermission();
               if (!granted) {
                 if (context.mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
+                    SnackBar(
                       content: Text(
-                        'Izin notifikasi ditolak. Aktifkan di Pengaturan Aplikasi Android.',
+                        tr('Izin notifikasi ditolak. Aktifkan di Pengaturan Aplikasi Android.', 'Notification permission denied. Enable it in Android app settings.'),
                       ),
                     ),
                   );
@@ -396,17 +407,17 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               final ok = await AppUpdatePlatformService.instance
                   .showChapterUpdateNotification(
                 newChapters: 2,
-                titles: const ['Contoh: Chapter baru siap dibaca'],
+                titles: [tr('Contoh: Chapter baru siap dibaca', 'Sample: New chapter ready to read')],
                 summary:
-                    'Notifikasi Lxvoid Aksara aktif! Ketuk untuk membuka tab Updates.',
+                    tr('Notifikasi Lxvoid Aksara aktif! Ketuk untuk membuka tab Updates.', 'Lxvoid Aksara notifications work! Tap to open the Updates tab.'),
               );
               if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
                       ok
-                          ? 'Notifikasi tes dikirim — cek bilah notifikasi HP kamu.'
-                          : 'Gagal menampilkan notifikasi.',
+                          ? tr('Notifikasi tes dikirim — cek bilah notifikasi HP kamu.', 'Test notification sent — check your notification shade.')
+                          : tr('Gagal menampilkan notifikasi.', 'Failed to show the notification.'),
                     ),
                   ),
                 );
@@ -422,11 +433,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.refresh_rounded),
-          title: const Text('Perbarui Pustaka Sekarang'),
+          title: Text(tr('Perbarui Koleksi Sekarang', 'Update library now')),
           subtitle: Text(
             updateState.isRunning
-                ? 'Memeriksa ${updateState.current + 1}/${updateState.total}: ${updateState.currentTitle}'
-                : 'Cek chapter baru di semua komik Library',
+                ? tr('Memeriksa ${updateState.current + 1}/${updateState.total}: ${updateState.currentTitle}', 'Checking ${updateState.current + 1}/${updateState.total}: ${updateState.currentTitle}')
+                : tr('Cek chapter baru di semua komik Koleksi', 'Check all library comics for new chapters'),
           ),
           onTap: updateState.isRunning
               ? null
@@ -437,7 +448,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                   if (!context.mounted) return;
                   showAppSnackBar(
                     context,
-                    'Pembaruan selesai: ${res.newChaptersFound} chapter baru ditemukan',
+                    tr('Pembaruan selesai: ${res.newChaptersFound} chapter baru ditemukan', 'Update done: ${res.newChaptersFound} new chapters found'),
                   );
                 },
         ),
@@ -458,18 +469,18 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         _readerGroupCard(
           context,
           icon: Icons.chrome_reader_mode_outlined,
-          title: 'Mode Baca & Tampilan',
+          title: tr('Mode Baca & Tampilan', 'Reading mode & display'),
           subtitle:
               '${settings.defaultReaderMode.label} • ${settings.readerBgOption.label}',
           initiallyExpanded: true,
           children: [
             ListTile(
               leading: const Icon(Icons.chrome_reader_mode_outlined),
-              title: const Text('Mode Baca Default'),
+              title: Text(tr('Mode Baca Default', 'Default reading mode')),
               subtitle: Text(settings.defaultReaderMode.label),
               onTap: () => _showChoiceDialog<ReaderMode>(
                 context: context,
-                title: 'Mode Baca Default',
+                title: tr('Mode Baca Default', 'Default reading mode'),
                 options: ReaderMode.values,
                 current: settings.defaultReaderMode,
                 labelOf: (e) => e.label,
@@ -480,11 +491,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ),
             ListTile(
               leading: const Icon(Icons.format_color_fill_outlined),
-              title: const Text('Warna Latar Reader'),
+              title: Text(tr('Warna Latar Reader', 'Reader background')),
               subtitle: Text(settings.readerBgOption.label),
               onTap: () => _showChoiceDialog<ReaderBgOption>(
                 context: context,
-                title: 'Warna Latar Reader',
+                title: tr('Warna Latar Reader', 'Reader background'),
                 options: ReaderBgOption.values,
                 current: settings.readerBgOption,
                 labelOf: (e) => e.label,
@@ -495,9 +506,9 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ),
             SwitchListTile(
               secondary: const Icon(Icons.numbers_rounded),
-              title: const Text('Tampilkan Nomor Halaman'),
-              subtitle: const Text(
-                'Indikator kecil di bagian bawah saat membaca',
+              title: Text(tr('Tampilkan Nomor Halaman', 'Show page number')),
+              subtitle: Text(
+                tr('Indikator kecil di bagian bawah saat membaca', 'Small indicator at the bottom while reading'),
               ),
               value: settings.showPageNumber,
               onChanged: (v) =>
@@ -511,13 +522,13 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Flexible(
-                        child: Text('Lebar Maksimal Webtoon (Desktop/Tablet)'),
+                      Flexible(
+                        child: Text(tr('Lebar Maksimal Webtoon (Desktop/Tablet)', 'Max webtoon width (desktop/tablet)')),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         settings.webtoonMaxWidthPx <= 0
-                            ? 'Penuh'
+                            ? tr('Penuh', 'Full')
                             : '${settings.webtoonMaxWidthPx} px',
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.primary,
@@ -547,15 +558,15 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         _readerGroupCard(
           context,
           icon: Icons.touch_app_outlined,
-          title: 'Navigasi & Pramuatan',
+          title: tr('Navigasi & Pramuatan', 'Navigation & preloading'),
           subtitle:
-              '${settings.tapNavigationEnabled ? 'Tap Zone aktif' : 'Tap Zone mati'} • Preload ${settings.preloadPagesAhead} hal',
+              '${settings.tapNavigationEnabled ? tr('Tap Zone aktif', 'Tap zones on') : tr('Tap Zone mati', 'Tap zones off')} • ${tr('Preload ${settings.preloadPagesAhead} hal', 'Preload ${settings.preloadPagesAhead} pages')}',
           children: [
             SwitchListTile(
               secondary: const Icon(Icons.touch_app_outlined),
-              title: const Text('Navigasi Tap Zone (Mode Halaman)'),
-              subtitle: const Text(
-                'Ketuk sisi kiri/kanan layar untuk pindah halaman',
+              title: Text(tr('Navigasi Tap Zone (Mode Halaman)', 'Tap zone navigation (page mode)')),
+              subtitle: Text(
+                tr('Ketuk sisi kiri/kanan layar untuk pindah halaman', 'Tap the left/right side to turn pages'),
               ),
               value: settings.tapNavigationEnabled,
               onChanged: (v) => notifier.updateSettings(
@@ -564,8 +575,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ),
             SwitchListTile(
               secondary: const Icon(Icons.swap_horiz_rounded),
-              title: const Text('Balik Arah Tap Kiri/Kanan'),
-              subtitle: const Text('Tukar fungsi area ketuk kiri dan kanan'),
+              title: Text(tr('Balik Arah Tap Kiri/Kanan', 'Invert left/right taps')),
+              subtitle: Text(tr('Tukar fungsi area ketuk kiri dan kanan', 'Swap the left and right tap areas')),
               value: settings.invertTapNavigation,
               onChanged: settings.tapNavigationEnabled
                   ? (v) => notifier.updateSettings(
@@ -581,12 +592,12 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Flexible(
-                        child: Text('Pramuatan Halaman di Depan (Preload)'),
+                      Flexible(
+                        child: Text(tr('Pramuatan Halaman di Depan (Preload)', 'Pages to preload ahead')),
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        '${settings.preloadPagesAhead} halaman',
+                        tr('${settings.preloadPagesAhead} halaman', '${settings.preloadPagesAhead} pages'),
                         style: TextStyle(
                           color: Theme.of(context).colorScheme.primary,
                           fontWeight: FontWeight.bold,
@@ -599,13 +610,13 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                     min: 1,
                     max: 5,
                     divisions: 4,
-                    label: '${settings.preloadPagesAhead} hal',
+                    label: tr('${settings.preloadPagesAhead} hal', '${settings.preloadPagesAhead} pg'),
                     onChanged: (v) => notifier.updateSettings(
                       (s) => s.copyWith(preloadPagesAhead: v.round()),
                     ),
                   ),
                   Text(
-                    'Nilai lebih kecil (1–2) lebih hemat RAM & kuota.',
+                    tr('Nilai lebih kecil (1–2) lebih hemat RAM & kuota.', 'Smaller values (1–2) save RAM & data.'),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -617,15 +628,15 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         _readerGroupCard(
           context,
           icon: Icons.wb_twilight_rounded,
-          title: 'Transisi, Auto-Scroll & Filter Malam',
+          title: tr('Transisi, Auto-Scroll & Filter Malam', 'Transitions, auto-scroll & night filter'),
           subtitle:
-              'Auto-Scroll Kec. ${settings.autoScrollSpeed} • Redup ${settings.readerDimPercent}%',
+              tr('Auto-Scroll Kec. ${settings.autoScrollSpeed} • Redup ${settings.readerDimPercent}%', 'Auto-scroll speed ${settings.autoScrollSpeed} • Dim ${settings.readerDimPercent}%'),
           children: [
             SwitchListTile(
               secondary: const Icon(Icons.auto_stories_outlined),
-              title: const Text('Kartu Transisi Chapter'),
-              subtitle: const Text(
-                'Tampilkan "Selesai Ch. X → Lanjut Ch. Y" di awal/akhir chapter',
+              title: Text(tr('Kartu Transisi Chapter', 'Chapter transition card')),
+              subtitle: Text(
+                tr('Tampilkan "Selesai Ch. X → Lanjut Ch. Y" di awal/akhir chapter', 'Show "Finished Ch. X → Next Ch. Y" at chapter start/end'),
               ),
               value: settings.showChapterTransition,
               onChanged: (v) => notifier.updateSettings(
@@ -634,8 +645,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ),
             _readerPercentSlider(
               context,
-              title: 'Kecepatan Auto-Scroll Webtoon',
-              valueLabel: 'Kec. ${settings.autoScrollSpeed}',
+              title: tr('Kecepatan Auto-Scroll Webtoon', 'Webtoon auto-scroll speed'),
+              valueLabel: tr('Kec. ${settings.autoScrollSpeed}', 'Speed ${settings.autoScrollSpeed}'),
               value: settings.autoScrollSpeed,
               min: 1,
               max: 10,
@@ -644,7 +655,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ),
             _readerPercentSlider(
               context,
-              title: 'Redup Malam (Dimmer)',
+              title: tr('Redup Malam (Dimmer)', 'Night dimmer'),
               valueLabel: '${settings.readerDimPercent}%',
               value: settings.readerDimPercent,
               min: 0,
@@ -654,7 +665,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ),
             _readerPercentSlider(
               context,
-              title: 'Filter Warna Hangat (Blue-Light)',
+              title: tr('Filter Warna Hangat (Blue-Light)', 'Warm color filter (blue light)'),
               valueLabel: '${settings.readerTintPercent}%',
               value: settings.readerTintPercent,
               min: 0,
@@ -669,15 +680,15 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           _readerGroupCard(
             context,
             icon: Icons.phone_android_rounded,
-            title: 'Kontrol Android',
+            title: tr('Kontrol Android', 'Android controls'),
             subtitle:
-                '${settings.volumeKeyNavigation ? 'Tombol Volume aktif' : 'Tombol Volume mati'} • ${settings.immersiveReader ? 'Immersive aktif' : 'Immersive mati'}',
+                '${settings.volumeKeyNavigation ? tr('Tombol Volume aktif', 'Volume keys on') : tr('Tombol Volume mati', 'Volume keys off')} • ${settings.immersiveReader ? tr('Immersive aktif', 'Immersive on') : tr('Immersive mati', 'Immersive off')}',
             children: [
               SwitchListTile(
                 secondary: const Icon(Icons.volume_up_outlined),
-                title: const Text('Ganti Halaman dengan Tombol Volume'),
-                subtitle: const Text(
-                  'Volume bawah = berikutnya, atas = sebelumnya',
+                title: Text(tr('Ganti Halaman dengan Tombol Volume', 'Turn pages with volume keys')),
+                subtitle: Text(
+                  tr('Volume bawah = berikutnya, atas = sebelumnya', 'Volume down = next, up = previous'),
                 ),
                 value: settings.volumeKeyNavigation,
                 onChanged: (v) => notifier.updateSettings(
@@ -686,7 +697,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               ),
               SwitchListTile(
                 secondary: const Icon(Icons.swap_vert_rounded),
-                title: const Text('Balik Arah Tombol Volume'),
+                title: Text(tr('Balik Arah Tombol Volume', 'Invert volume keys')),
                 value: settings.invertVolumeKeys,
                 onChanged: settings.volumeKeyNavigation
                     ? (v) => notifier.updateSettings(
@@ -696,9 +707,9 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               ),
               SwitchListTile(
                 secondary: const Icon(Icons.fullscreen_rounded),
-                title: const Text('Layar Penuh (Immersive)'),
-                subtitle: const Text(
-                  'Sembunyikan status bar & navigasi saat HUD reader disembunyikan',
+                title: Text(tr('Layar Penuh (Immersive)', 'Full screen (immersive)')),
+                subtitle: Text(
+                  tr('Sembunyikan status bar & navigasi saat HUD reader disembunyikan', 'Hide status & navigation bars when the reader HUD is hidden'),
                 ),
                 value: settings.immersiveReader,
                 onChanged: (v) => notifier.updateSettings(
@@ -806,18 +817,18 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Antrean & Lokasi'),
+        _sectionHeader(context, tr('Antrean & Lokasi', 'Queue & location')),
         ListTile(
           leading: Badge(
             isLabelVisible: activeCount > 0,
             label: Text('$activeCount'),
             child: const Icon(Icons.downloading_rounded),
           ),
-          title: const Text('Antrean Unduhan'),
+          title: Text(tr('Antrean Unduhan', 'Download queue')),
           subtitle: Text(
             activeCount > 0
-                ? '$activeCount chapter sedang diproses'
-                : 'Tidak ada unduhan aktif saat ini',
+                ? tr('$activeCount chapter sedang diproses', '$activeCount chapters in progress')
+                : tr('Tidak ada unduhan aktif saat ini', 'No active downloads'),
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () {
@@ -830,7 +841,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         ListTile(
           leading: const Icon(Icons.folder_outlined),
-          title: const Text('Folder Penyimpanan Unduhan Offline'),
+          title: Text(tr('Folder Penyimpanan Unduhan Offline', 'Offline download folder')),
           subtitle: Text(
             settings.downloadPath.isEmpty
                 ? 'Default (Documents/KomiFlow/downloads)'
@@ -838,7 +849,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ),
           trailing: settings.downloadPath.isNotEmpty
               ? IconButton(
-                  tooltip: 'Reset ke Default',
+                  tooltip: tr('Reset ke Default', 'Reset to default'),
                   icon: const Icon(Icons.restore),
                   onPressed: () => notifier.updateSettings(
                     (s) => s.copyWith(downloadPath: ''),
@@ -847,7 +858,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               : null,
           onTap: () async {
             final uri = await FilePicker.pickDirectory(
-              dialogTitle: 'Pilih Folder Unduhan Offline',
+              dialogTitle: tr('Pilih Folder Unduhan Offline', 'Choose offline download folder'),
             );
             if (uri != null) {
               final dir =
@@ -859,20 +870,20 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         ListTile(
           leading: const Icon(Icons.pie_chart_outline_rounded),
-          title: const Text('Ruang Terpakai Unduhan Offline'),
+          title: Text(tr('Ruang Terpakai Unduhan Offline', 'Offline download space used')),
           subtitle: Text(
             _downloadsBytes == null
-                ? 'Menghitung...'
+                ? tr('Menghitung...', 'Calculating...')
                 : Formatters.formatBytes(_downloadsBytes!),
           ),
         ),
         const Divider(),
-        _sectionHeader(context, 'Otomatisasi'),
+        _sectionHeader(context, tr('Otomatisasi', 'Automation')),
         SwitchListTile(
           secondary: const Icon(Icons.auto_delete_outlined),
-          title: const Text('Hapus Unduhan Setelah Selesai Dibaca'),
-          subtitle: const Text(
-            'Otomatis menghapus file gambar chapter offline saat mencapai halaman terakhir',
+          title: Text(tr('Hapus Unduhan Setelah Selesai Dibaca', 'Delete downloads after reading')),
+          subtitle: Text(
+            tr('Otomatis menghapus file gambar chapter offline saat mencapai halaman terakhir', 'Automatically deletes offline chapter images when you reach the last page'),
           ),
           value: settings.autoDeleteReadDownloads,
           onChanged: (v) => notifier
@@ -880,10 +891,12 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.folder_zip_outlined),
-          title: const Text('Simpan Unduhan sebagai .cbz'),
-          subtitle: const Text(
-            'Kemas tiap chapter jadi satu file arsip (lebih rapi & mudah dipindah). '
-            'Berlaku untuk unduhan berikutnya.',
+          title: Text(tr('Simpan Unduhan sebagai .cbz', 'Save downloads as .cbz')),
+          subtitle: Text(
+            tr(
+              'Kemas tiap chapter jadi satu file arsip (lebih rapi & mudah dipindah). Berlaku untuk unduhan berikutnya.',
+              'Pack each chapter into one archive file (tidier & easier to move). Applies to future downloads.',
+            ),
           ),
           value: settings.downloadAsCbz,
           onChanged: (v) =>
@@ -905,15 +918,17 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Sinkronisasi Lintas Perangkat (Android ↔ Windows)'),
+        _sectionHeader(context, tr('Sinkronisasi Lintas Perangkat (Android ↔ Windows)', 'Cross-device sync (Android ↔ Windows)')),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
           child: Card(
             child: Padding(
               padding: const EdgeInsets.all(14),
               child: Text(
-                'Arahkan ke folder bersama yang disinkronkan oleh Google Drive, OneDrive, atau Syncthing '
-                'agar koleksi Library, Kategori, Progres Baca, dan Repo Extension tetap sinkron antara Windows dan Android.',
+                tr(
+                  'Arahkan ke folder bersama yang disinkronkan oleh Google Drive, OneDrive, atau Syncthing agar Koleksi, Kategori, Progres Baca, dan Repo Extension tetap sinkron antara Windows dan Android.',
+                  'Point this to a shared folder synced by Google Drive, OneDrive or Syncthing so your Library, categories, reading progress and extension repos stay in sync between Windows and Android.',
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ),
@@ -921,15 +936,15 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         ListTile(
           leading: const Icon(Icons.cloud_sync_outlined),
-          title: const Text('Folder Sinkronisasi Bersama'),
+          title: Text(tr('Folder Sinkronisasi Bersama', 'Shared sync folder')),
           subtitle: Text(
             hasSyncFolder
                 ? settings.syncFolderPath
-                : 'Belum dipilih — ketuk untuk memilih folder',
+                : tr('Belum dipilih — ketuk untuk memilih folder', 'Not set — tap to choose a folder'),
           ),
           trailing: hasSyncFolder
               ? IconButton(
-                  tooltip: 'Hapus Folder Sync',
+                  tooltip: tr('Hapus Folder Sync', 'Remove sync folder'),
                   icon: const Icon(Icons.close),
                   onPressed: () => notifier.updateSettings(
                     (s) => s.copyWith(syncFolderPath: '', autoSyncOnRead: false),
@@ -938,7 +953,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               : null,
           onTap: () async {
             final uri = await FilePicker.pickDirectory(
-              dialogTitle: 'Pilih Folder Sinkronisasi (Drive / OneDrive / Syncthing)',
+              dialogTitle: tr('Pilih Folder Sinkronisasi (Drive / OneDrive / Syncthing)', 'Choose sync folder (Drive / OneDrive / Syncthing)'),
             );
             if (uri != null) {
               final dir =
@@ -951,8 +966,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.autorenew_rounded),
-          title: const Text('Auto-Simpan Snapshot Saat Selesai Chapter'),
-          subtitle: const Text('Otomatis perbarui lxvoid_aksara_sync.json setelah membaca'),
+          title: Text(tr('Auto-Simpan Snapshot Saat Selesai Chapter', 'Auto-save snapshot after each chapter')),
+          subtitle: Text(tr('Otomatis perbarui lxvoid_aksara_sync.json setelah membaca', 'Automatically update lxvoid_aksara_sync.json after reading')),
           value: settings.autoSyncOnRead,
           onChanged: hasSyncFolder
               ? (v) =>
@@ -975,17 +990,17 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                               .exportSyncSnapshot(settings.syncFolderPath);
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Snapshot disimpan: $out')),
+                            SnackBar(content: Text(tr('Snapshot disimpan: $out', 'Snapshot saved: $out'))),
                           );
                         } catch (e) {
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Gagal ekspor sync: $e')),
+                            SnackBar(content: Text(tr('Gagal ekspor sync: $e', 'Sync export failed: $e'))),
                           );
                         }
                       },
                 icon: const Icon(Icons.upload_rounded, size: 18),
-                label: const Text('Simpan Snapshot Sync'),
+                label: Text(tr('Simpan Snapshot Sync', 'Save sync snapshot')),
               ),
               FilledButton.tonalIcon(
                 onPressed: !hasSyncFolder
@@ -998,19 +1013,19 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                           _invalidateAllData();
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('Data berhasil disinkronkan dari snapshot!'),
+                            SnackBar(
+                              content: Text(tr('Data berhasil disinkronkan dari snapshot!', 'Data synced from snapshot!')),
                             ),
                           );
                         } catch (e) {
                           if (!context.mounted) return;
                           ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text('Gagal memuat sync: $e')),
+                            SnackBar(content: Text(tr('Gagal memuat sync: $e', 'Failed to load sync: $e'))),
                           );
                         }
                       },
                 icon: const Icon(Icons.download_rounded, size: 18),
-                label: const Text('Muat Snapshot Sync'),
+                label: Text(tr('Muat Snapshot Sync', 'Load sync snapshot')),
               ),
             ],
           ),
@@ -1032,16 +1047,16 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Ekstensi & Repositori'),
+        _sectionHeader(context, tr('Ekstensi & Repositori', 'Extensions & repositories')),
         ListTile(
           leading: const Icon(Icons.extension_outlined),
-          title: const Text('Repositori Ekstensi'),
+          title: Text(tr('Repositori Ekstensi', 'Extension repositories')),
           subtitle: Text(
-            '${repos.length} repositori • ${installed.length} ekstensi terpasang',
+            tr('${repos.length} repositori • ${installed.length} ekstensi terpasang', '${repos.length} repositories • ${installed.length} extensions installed'),
           ),
           trailing: FilledButton.tonal(
             onPressed: () => _showAddRepoDialog(context),
-            child: const Text('Tambah Repo'),
+            child: Text(tr('Tambah Repo', 'Add repo')),
           ),
         ),
         ...repos.map(
@@ -1058,9 +1073,9 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               overflow: TextOverflow.ellipsis,
             ),
             trailing: repo.isBuiltin
-                ? const Chip(label: Text('Bawaan'))
+                ? Chip(label: Text(tr('Bawaan', 'Built-in')))
                 : IconButton(
-                    tooltip: 'Hapus Repo',
+                    tooltip: tr('Hapus Repo', 'Remove repo'),
                     icon: const Icon(Icons.delete_outline),
                     onPressed: () => ref
                         .read(extensionReposProvider.notifier)
@@ -1069,19 +1084,19 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ),
         ),
         const Divider(),
-        _sectionHeader(context, 'Konten & Pencarian'),
+        _sectionHeader(context, tr('Konten & Pencarian', 'Content & search')),
         SwitchListTile(
           secondary: const Icon(Icons.shield_outlined),
-          title: const Text('Tampilkan Ekstensi 18+ / NSFW di Repo'),
-          subtitle: const Text('Menyembunyikan sumber dewasa secara default'),
+          title: Text(tr('Tampilkan Ekstensi 18+ / NSFW di Repo', 'Show 18+ / NSFW extensions in repos')),
+          subtitle: Text(tr('Menyembunyikan sumber dewasa secara default', 'Adult sources are hidden by default')),
           value: settings.showNsfwExtensions,
           onChanged: (v) =>
               notifier.updateSettings((s) => s.copyWith(showNsfwExtensions: v)),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.bookmark_added_outlined),
-          title: const Text('Tampilkan Badge "Di Library" saat Browse'),
-          subtitle: const Text('Tandai judul yang sudah ada di Library'),
+          title: Text(tr('Tampilkan Badge "Di Koleksi" saat Jelajah', 'Show "In Library" badge while browsing')),
+          subtitle: Text(tr('Tandai judul yang sudah ada di Koleksi', 'Mark titles already in your library')),
           value: settings.showInLibraryBadgeOnBrowse,
           onChanged: (v) => notifier.updateSettings(
             (s) => s.copyWith(showInLibraryBadgeOnBrowse: v),
@@ -1101,31 +1116,31 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Pencadangan & Pemulihan'),
+        _sectionHeader(context, tr('Pencadangan & Pemulihan', 'Backup & restore')),
         ListTile(
           leading: const Icon(Icons.backup_outlined),
-          title: const Text('Buat Cadangan (Backup .json)'),
-          subtitle: const Text('Simpan Library, kategori, progres, riwayat & repo'),
+          title: Text(tr('Buat Cadangan (Backup .json)', 'Create backup (.json)')),
+          subtitle: Text(tr('Simpan Library, kategori, progres, riwayat & repo', 'Saves library, categories, progress, history & repos')),
           onTap: () async {
             try {
               final path =
                   await ref.read(backupServiceProvider).exportBackupToFile();
               if (!context.mounted || path == null) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Backup disimpan ke: $path')),
+                SnackBar(content: Text(tr('Backup disimpan ke: $path', 'Backup saved to: $path'))),
               );
             } catch (e) {
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Gagal membuat backup: $e')),
+                SnackBar(content: Text(tr('Gagal membuat backup: $e', 'Backup failed: $e'))),
               );
             }
           },
         ),
         ListTile(
           leading: const Icon(Icons.restore_rounded),
-          title: const Text('Pulihkan Cadangan (Restore .json)'),
-          subtitle: const Text('Impor file backup dari Android maupun Windows'),
+          title: Text(tr('Pulihkan Cadangan (Restore .json)', 'Restore backup (.json)')),
+          subtitle: Text(tr('Impor file backup dari Android maupun Windows', 'Import a backup file from Android or Windows')),
           onTap: () async {
             try {
               final ok = await ref
@@ -1134,21 +1149,21 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               if (!context.mounted || !ok) return;
               _invalidateAllData();
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Backup berhasil dipulihkan!')),
+                SnackBar(content: Text(tr('Backup berhasil dipulihkan!', 'Backup restored!'))),
               );
             } catch (e) {
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Gagal memulihkan backup: $e')),
+                SnackBar(content: Text(tr('Gagal memulihkan backup: $e', 'Restore failed: $e'))),
               );
             }
           },
         ),
         const Divider(),
-        _sectionHeader(context, 'Lokasi Penyimpanan'),
+        _sectionHeader(context, tr('Lokasi Penyimpanan', 'Storage location')),
         ListTile(
           leading: const Icon(Icons.folder_zip_outlined),
-          title: const Text('Folder Local Source (.cbz / .zip / Folder)'),
+          title: Text(tr('Folder Local Source (.cbz / .zip / Folder)', 'Local source folder (.cbz / .zip / folder)')),
           subtitle: Text(
             settings.localSourcePath.isEmpty
                 ? 'Default (Documents/KomiFlow/local)'
@@ -1156,7 +1171,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ),
           trailing: settings.localSourcePath.isNotEmpty
               ? IconButton(
-                  tooltip: 'Reset ke Default',
+                  tooltip: tr('Reset ke Default', 'Reset to default'),
                   icon: const Icon(Icons.restore),
                   onPressed: () => notifier.updateSettings(
                     (s) => s.copyWith(localSourcePath: ''),
@@ -1165,7 +1180,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               : null,
           onTap: () async {
             final uri = await FilePicker.pickDirectory(
-              dialogTitle: 'Pilih Folder Local Source Komik',
+              dialogTitle: tr('Pilih Folder Local Source Komik', 'Choose local comics folder'),
             );
             if (uri != null) {
               final dir =
@@ -1178,7 +1193,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         ListTile(
           leading: const Icon(Icons.folder_outlined),
-          title: const Text('Folder Unduhan Offline'),
+          title: Text(tr('Folder Unduhan Offline', 'Offline download folder')),
           subtitle: Text(
             settings.downloadPath.isEmpty
                 ? 'Default (Documents/KomiFlow/downloads)'
@@ -1186,7 +1201,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ),
           trailing: settings.downloadPath.isNotEmpty
               ? IconButton(
-                  tooltip: 'Reset ke Default',
+                  tooltip: tr('Reset ke Default', 'Reset to default'),
                   icon: const Icon(Icons.restore),
                   onPressed: () => notifier.updateSettings(
                     (s) => s.copyWith(downloadPath: ''),
@@ -1195,7 +1210,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               : null,
           onTap: () async {
             final uri = await FilePicker.pickDirectory(
-              dialogTitle: 'Pilih Folder Penyimpanan Unduhan Offline',
+              dialogTitle: tr('Pilih Folder Penyimpanan Unduhan Offline', 'Choose offline download folder'),
             );
             if (uri != null) {
               final dir =
@@ -1206,21 +1221,28 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           },
         ),
         const Divider(),
-        _sectionHeader(context, 'Cache & Pembersihan'),
+        _sectionHeader(context, tr('Cache & Pembersihan', 'Cache & cleanup')),
         ListTile(
           leading: const Icon(Icons.cleaning_services_outlined),
-          title: const Text('Bersihkan Cache Gambar (RAM & Disk)'),
+          title: Text(tr('Bersihkan Cache Gambar (RAM & Disk)', 'Clear image cache (RAM & disk)')),
           subtitle: Text(
-            'RAM gambar saat ini: ${MemoryManager.currentImageCacheMb.toStringAsFixed(1)} MB '
-            '(${MemoryManager.currentCachedImageCount} gambar)'
-            '${_downloadsBytes != null ? ' • Unduhan: ${Formatters.formatBytes(_downloadsBytes!)}' : ''}',
+            tr(
+                  'RAM gambar saat ini: ${MemoryManager.currentImageCacheMb.toStringAsFixed(1)} MB (${MemoryManager.currentCachedImageCount} gambar)',
+                  'Image RAM now: ${MemoryManager.currentImageCacheMb.toStringAsFixed(1)} MB (${MemoryManager.currentCachedImageCount} images)',
+                ) +
+                (_downloadsBytes != null
+                    ? tr(
+                        ' • Unduhan: ${Formatters.formatBytes(_downloadsBytes!)}',
+                        ' • Downloads: ${Formatters.formatBytes(_downloadsBytes!)}',
+                      )
+                    : ''),
           ),
           onTap: () async {
             await MemoryManager.clearAllCaches();
             if (!context.mounted) return;
             setState(() {});
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Cache gambar berhasil dibersihkan')),
+              SnackBar(content: Text(tr('Cache gambar berhasil dibersihkan', 'Image cache cleared'))),
             );
           },
         ),
@@ -1229,14 +1251,14 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             Icons.delete_sweep_outlined,
             color: Theme.of(context).colorScheme.error,
           ),
-          title: const Text('Hapus Semua Riwayat Baca'),
-          subtitle: const Text('Tidak menghapus koleksi Library atau status chapter'),
+          title: Text(tr('Hapus Semua Riwayat Baca', 'Delete all reading history')),
+          subtitle: Text(tr('Tidak menghapus koleksi Library atau status chapter', 'Does not remove your library or chapter status')),
           onTap: () async {
             await ref.read(databaseProvider).clearHistory();
             ref.invalidate(historyProvider);
             if (!context.mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Riwayat baca telah dibersihkan')),
+              SnackBar(content: Text(tr('Riwayat baca telah dibersihkan', 'Reading history cleared'))),
             );
           },
         ),
@@ -1256,14 +1278,14 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Kunci Aplikasi'),
+        _sectionHeader(context, tr('Kunci Aplikasi', 'App lock')),
         SwitchListTile(
           secondary: const Icon(Icons.lock_outline_rounded),
-          title: const Text('Kunci Aplikasi dengan PIN'),
+          title: Text(tr('Kunci Aplikasi dengan PIN', 'Lock app with a PIN')),
           subtitle: Text(
             settings.appLockEnabled && hasPin
-                ? 'Aktif — PIN diminta saat aplikasi dibuka kembali'
-                : 'Lindungi koleksi komikmu dengan PIN lokal',
+                ? tr('Aktif — PIN diminta saat aplikasi dibuka kembali', 'On — PIN is asked when the app is reopened')
+                : tr('Lindungi koleksi komikmu dengan PIN lokal', 'Protect your comics with a local PIN'),
           ),
           value: settings.appLockEnabled && hasPin,
           onChanged: (enable) async {
@@ -1284,7 +1306,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         if (hasPin)
           ListTile(
             leading: const Icon(Icons.pin_outlined),
-            title: const Text('Ubah PIN Kunci Aplikasi'),
+            title: Text(tr('Ubah PIN Kunci Aplikasi', 'Change app lock PIN')),
             onTap: () async {
               final verified = await _verifyCurrentPinDialog(
                 context,
@@ -1295,20 +1317,20 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             },
           ),
         const Divider(),
-        _sectionHeader(context, 'Privasi Layar & Riwayat'),
+        _sectionHeader(context, tr('Privasi Layar & Riwayat', 'Screen & history privacy')),
         SwitchListTile(
           secondary: const Icon(Icons.visibility_off_outlined),
-          title: const Text('Mode Incognito'),
-          subtitle: const Text('Jeda pencatatan riwayat baca untuk sementara'),
+          title: Text(tr('Mode Incognito', 'Incognito mode')),
+          subtitle: Text(tr('Jeda pencatatan riwayat baca untuk sementara', 'Temporarily pause saving reading history')),
           value: settings.incognitoMode,
           onChanged: (v) =>
               notifier.updateSettings((s) => s.copyWith(incognitoMode: v)),
         ),
         SwitchListTile(
           secondary: const Icon(Icons.blur_on_rounded),
-          title: const Text('Amankan Layar (FLAG_SECURE & Blur)'),
-          subtitle: const Text(
-            'Cegah tangkapan layar di Android dan samarkan tampilan otomatis saat berpindah aplikasi',
+          title: Text(tr('Amankan Layar (FLAG_SECURE & Blur)', 'Secure screen (FLAG_SECURE & blur)')),
+          subtitle: Text(
+            tr('Cegah tangkapan layar di Android dan samarkan tampilan otomatis saat berpindah aplikasi', 'Block screenshots on Android and blur the app when switching apps'),
           ),
           value: settings.secureScreen,
           onChanged: (v) =>
@@ -1332,12 +1354,12 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 32),
       children: [
-        _sectionHeader(context, 'Jaringan'),
+        _sectionHeader(context, tr('Jaringan', 'Network')),
         ListTile(
           leading: const Icon(Icons.dns_outlined),
           title: const Text('DNS over HTTPS (DoH)'),
           subtitle: Text(
-            '${settings.dohProvider.label} • Mengatasi pemblokiran DNS/sertifikat ISP',
+            tr('${settings.dohProvider.label} • Mengatasi pemblokiran DNS/sertifikat ISP', '${settings.dohProvider.label} • Bypasses ISP DNS/certificate blocking'),
           ),
           onTap: () => _showChoiceDialog<DohProviderOption>(
             context: context,
@@ -1351,12 +1373,12 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         ListTile(
           leading: const Icon(Icons.refresh_rounded),
-          title: const Text('Bersihkan Cache DNS'),
-          subtitle: const Text('Muat ulang alamat IP terbaru dari server DoH'),
+          title: Text(tr('Bersihkan Cache DNS', 'Clear DNS cache')),
+          subtitle: Text(tr('Muat ulang alamat IP terbaru dari server DoH', 'Reload the latest IP addresses from the DoH server')),
           onTap: () {
             DohService.instance.clearCache();
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Cache DNS berhasil dibersihkan')),
+              SnackBar(content: Text(tr('Cache DNS berhasil dibersihkan', 'DNS cache cleared'))),
             );
           },
         ),
@@ -1377,13 +1399,13 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           title: const Text('Mihon / Suwayomi Engine URL'),
           subtitle: Text(
             settings.suwayomiServerUrl.isEmpty
-                ? 'Otomatis Lokal (${SuwayomiBridgeService.defaultLocalUrl})'
+                ? tr('Otomatis Lokal (${SuwayomiBridgeService.defaultLocalUrl})', 'Local automatic (${SuwayomiBridgeService.defaultLocalUrl})')
                 : settings.suwayomiServerUrl,
           ),
           onTap: () => _showSuwayomiUrlDialog(context, settings, notifier),
         ),
         const Divider(),
-        _sectionHeader(context, 'Performa & Penghematan RAM'),
+        _sectionHeader(context, tr('Performa & Penghematan RAM', 'Performance & RAM saving')),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
           child: Column(
@@ -1392,8 +1414,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Batas Maksimal Cache Gambar di RAM',
+                  Text(
+                    tr('Batas Maksimal Cache Gambar di RAM', 'Max image cache in RAM'),
                     style: TextStyle(fontWeight: FontWeight.w600),
                   ),
                   Text(
@@ -1416,8 +1438,10 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                 ),
               ),
               Text(
-                'Terpakai sekarang: ${MemoryManager.currentImageCacheMb.toStringAsFixed(1)} MB '
-                '(${MemoryManager.currentCachedImageCount} gambar)',
+                tr(
+                  'Terpakai sekarang: ${MemoryManager.currentImageCacheMb.toStringAsFixed(1)} MB (${MemoryManager.currentCachedImageCount} gambar)',
+                  'In use now: ${MemoryManager.currentImageCacheMb.toStringAsFixed(1)} MB (${MemoryManager.currentCachedImageCount} images)',
+                ),
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
@@ -1425,21 +1449,21 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.compress_rounded),
-          title: const Text('Optimasi Decode Resolusi Gambar'),
-          subtitle: const Text(
-            'Sesuaikan decode gambar dengan lebar layar agar hemat RAM',
+          title: Text(tr('Optimasi Decode Resolusi Gambar', 'Image decode optimisation')),
+          subtitle: Text(
+            tr('Sesuaikan decode gambar dengan lebar layar agar hemat RAM', 'Decode images at screen width to save RAM'),
           ),
           value: settings.downscaleReaderImages,
           onChanged: (v) => notifier
               .updateSettings((s) => s.copyWith(downscaleReaderImages: v)),
         ),
         const Divider(),
-        _sectionHeader(context, 'Diagnostik & Reset'),
+        _sectionHeader(context, tr('Diagnostik & Reset', 'Diagnostics & reset')),
         ListTile(
           leading: const Icon(Icons.analytics_outlined),
-          title: const Text('Ringkasan Database SQLite'),
+          title: Text(tr('Ringkasan Database SQLite', 'SQLite database summary')),
           subtitle: Text(
-            '$libCount komik di Library • $extCount ekstensi • $histCount entri riwayat',
+            tr('$libCount komik di Library • $extCount ekstensi • $histCount entri riwayat', '$libCount comics in library • $extCount extensions • $histCount history entries'),
           ),
         ),
         ListTile(
@@ -1447,20 +1471,20 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             Icons.restart_alt_rounded,
             color: Theme.of(context).colorScheme.error,
           ),
-          title: const Text('Reset Semua Pengaturan ke Default'),
-          subtitle: const Text('Koleksi Library, chapter & riwayat tidak akan terhapus'),
+          title: Text(tr('Reset Semua Pengaturan ke Default', 'Reset all settings to default')),
+          subtitle: Text(tr('Koleksi Library, chapter & riwayat tidak akan terhapus', 'Your library, chapters & history will not be deleted')),
           onTap: () async {
             final confirm = await showDialog<bool>(
               context: context,
               builder: (ctx) => AlertDialog(
-                title: const Text('Reset Pengaturan?'),
-                content: const Text(
-                  'Semua preferensi tampilan, pembaca, DoH, dan keamanan PIN akan dikembalikan ke bawaan.',
+                title: Text(tr('Reset Pengaturan?', 'Reset settings?')),
+                content: Text(
+                  tr('Semua preferensi tampilan, pembaca, DoH, dan keamanan PIN akan dikembalikan ke bawaan.', 'All appearance, reader, DoH and PIN preferences will be reset to default.'),
                 ),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('Batal'),
+                    child: Text(tr('Batal', 'Cancel')),
                   ),
                   FilledButton(
                     onPressed: () => Navigator.pop(ctx, true),
@@ -1473,8 +1497,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               await notifier.resetToDefaults();
               if (!context.mounted) return;
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Pengaturan dikembalikan ke bawaan'),
+                SnackBar(
+                  content: Text(tr('Pengaturan dikembalikan ke bawaan', 'Settings reset to default')),
                 ),
               );
             }
@@ -1537,11 +1561,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
               : const Icon(Icons.system_update_rounded),
-          title: const Text('Periksa Pembaruan Aplikasi'),
+          title: Text(tr('Periksa Pembaruan Aplikasi', 'Check for app updates')),
           subtitle: Text(
             _checkingAppUpdate
-                ? 'Memeriksa rilis terbaru...'
-                : 'Cek versi baru Lxvoid Aksara secara manual',
+                ? tr('Memeriksa rilis terbaru...', 'Checking latest release...')
+                : tr('Cek versi baru Lxvoid Aksara secara manual', 'Manually check for a new Lxvoid Aksara version'),
           ),
           onTap: _checkingAppUpdate
               ? null
@@ -1558,9 +1582,9 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         SwitchListTile(
           secondary: const Icon(Icons.update_rounded),
-          title: const Text('Cek Pembaruan Otomatis'),
-          subtitle: const Text(
-            'Tampilkan pemberitahuan saat versi aplikasi baru tersedia',
+          title: Text(tr('Cek Pembaruan Otomatis', 'Check for updates automatically')),
+          subtitle: Text(
+            tr('Tampilkan pemberitahuan saat versi aplikasi baru tersedia', 'Notify when a new app version is available'),
           ),
           value: settings.autoCheckAppUpdate,
           onChanged: (v) => notifier.updateSettings(
@@ -1568,27 +1592,27 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           ),
         ),
         const Divider(),
-        const ListTile(
+        ListTile(
           leading: Icon(Icons.layers_outlined),
-          title: Text('Arsitektur'),
+          title: Text(tr('Arsitektur', 'Architecture')),
           subtitle: Text('Flutter + SQLite + Modular Extension Engine (Android & Windows)'),
         ),
         ListTile(
           leading: const Icon(Icons.keyboard_outlined),
-          title: const Text('Shortcut Keyboard Reader (Windows)'),
-          subtitle: const Text(
-            'Panah / A-D: Halaman • W-S: Scroll • PageUp/Down: Chapter • Space/F: HUD • P: Auto-Scroll • +/-/0: Zoom • Esc: Keluar',
+          title: Text(tr('Shortcut Keyboard Reader (Windows)', 'Reader keyboard shortcuts (Windows)')),
+          subtitle: Text(
+            tr('Panah / A-D: Halaman • W-S: Scroll • PageUp/Down: Chapter • Space/F: HUD • P: Auto-Scroll • +/-/0: Zoom • Esc: Keluar', 'Arrows / A-D: page • W-S: scroll • PageUp/Down: chapter • Space/F: HUD • P: auto-scroll • +/-/0: zoom • Esc: exit'),
           ),
         ),
         ListTile(
           leading: const Icon(Icons.auto_awesome_outlined),
-          title: const Text('Riwayat Perubahan'),
-          subtitle: const Text('Yang baru di tiap versi'),
+          title: Text(tr('Riwayat Perubahan', 'Changelog')),
+          subtitle: Text(tr('Yang baru di tiap versi', 'What is new in each version')),
           onTap: () => showFullChangelog(context),
         ),
         ListTile(
           leading: const Icon(Icons.description_outlined),
-          title: const Text('Lisensi Open Source'),
+          title: Text(tr('Lisensi Open Source', 'Open source licenses')),
           onTap: () {
             showLicensePage(
               context: context,
@@ -1604,8 +1628,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
   // ==================== HELPERS ====================
 
   String _formatBgInterval(int hours) {
-    if (hours <= 0) return 'Mati (hanya manual)';
-    return 'Setiap $hours jam';
+    if (hours <= 0) return tr('Mati (hanya manual)', 'Off (manual only)');
+    return tr('Setiap $hours jam', 'Every $hours hours');
   }
 
   Widget _sectionHeader(BuildContext context, String text) {
@@ -1697,13 +1721,13 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             } else {
               setDlgState(() {
                 busy = false;
-                err = 'PIN salah';
+                err = tr('PIN salah', 'Wrong PIN');
               });
             }
           }
 
           return AlertDialog(
-            title: const Text('Verifikasi PIN Saat Ini'),
+            title: Text(tr('Verifikasi PIN Saat Ini', 'Verify current PIN')),
             content: TextField(
               controller: ctrl,
               enabled: !busy,
@@ -1711,7 +1735,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               autofocus: true,
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
-                labelText: 'Masukkan PIN lama',
+                labelText: tr('Masukkan PIN lama', 'Enter old PIN'),
                 errorText: err,
               ),
               onSubmitted: (_) => submit(),
@@ -1719,7 +1743,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             actions: [
               TextButton(
                 onPressed: busy ? null : () => Navigator.pop(ctx, false),
-                child: const Text('Batal'),
+                child: Text(tr('Batal', 'Cancel')),
               ),
               FilledButton(
                 onPressed: busy ? null : submit,
@@ -1729,7 +1753,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text('Verifikasi'),
+                    : Text(tr('Verifikasi', 'Verify')),
               ),
             ],
           );
@@ -1752,7 +1776,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDlgState) => AlertDialog(
-          title: const Text('Atur PIN Kunci Aplikasi'),
+          title: Text(tr('Atur PIN Kunci Aplikasi', 'Set app lock PIN')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -1761,8 +1785,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                 enabled: !busy,
                 obscureText: true,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'PIN Baru (minimal 4 angka)',
+                decoration: InputDecoration(
+                  labelText: tr('PIN Baru (minimal 4 angka)', 'New PIN (at least 4 digits)'),
                 ),
               ),
               const SizedBox(height: 10),
@@ -1772,7 +1796,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                 obscureText: true,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(
-                  labelText: 'Konfirmasi PIN',
+                  labelText: tr('Konfirmasi PIN', 'Confirm PIN'),
                   errorText: err,
                 ),
               ),
@@ -1781,7 +1805,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           actions: [
             TextButton(
               onPressed: busy ? null : () => Navigator.pop(ctx),
-              child: const Text('Batal'),
+              child: Text(tr('Batal', 'Cancel')),
             ),
             FilledButton(
               onPressed: busy
@@ -1790,11 +1814,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                       final p1 = pin1.text.trim();
                       final p2 = pin2.text.trim();
                       if (p1.length < 4) {
-                        setDlgState(() => err = 'PIN minimal 4 karakter');
+                        setDlgState(() => err = tr('PIN minimal 4 karakter', 'PIN must be at least 4 characters'));
                         return;
                       }
                       if (p1 != p2) {
-                        setDlgState(() => err = 'Konfirmasi PIN tidak cocok');
+                        setDlgState(() => err = tr('Konfirmasi PIN tidak cocok', 'PINs do not match'));
                         return;
                       }
                       setDlgState(() {
@@ -1813,8 +1837,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                       if (ctx.mounted) Navigator.pop(ctx);
                       if (context.mounted) {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('PIN Kunci Aplikasi diaktifkan'),
+                          SnackBar(
+                            content: Text(tr('PIN Kunci Aplikasi diaktifkan', 'App lock PIN enabled')),
                           ),
                         );
                       }
@@ -1825,7 +1849,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                       height: 16,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Text('Simpan'),
+                  : Text(tr('Simpan', 'Save')),
             ),
           ],
         ),
@@ -1839,13 +1863,13 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Tambah Repositori Extension'),
+        title: Text(tr('Tambah Repositori Extension', 'Add extension repository')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nama Repo (opsional)'),
+              decoration: InputDecoration(labelText: tr('Nama Repo (opsional)', 'Repo name (optional)')),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -1860,7 +1884,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+            child: Text(tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () async {
@@ -1871,7 +1895,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                   .addRepo(nameCtrl.text.trim(), url);
               if (ctx.mounted) Navigator.pop(ctx);
             },
-            child: const Text('Tambah'),
+            child: Text(tr('Tambah', 'Add')),
           ),
         ],
       ),
@@ -1891,8 +1915,8 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         content: TextField(
           controller: ctrl,
           maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'Kosongkan untuk memakai User-Agent bawaan',
+          decoration: InputDecoration(
+            hintText: tr('Kosongkan untuk memakai User-Agent bawaan', 'Leave empty to use the default User-Agent'),
           ),
         ),
         actions: [
@@ -1901,11 +1925,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               notifier.updateSettings((s) => s.copyWith(customUserAgent: ''));
               Navigator.pop(ctx);
             },
-            child: const Text('Reset Default'),
+            child: Text(tr('Reset Default', 'Reset default')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+            child: Text(tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -1914,7 +1938,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               );
               Navigator.pop(ctx);
             },
-            child: const Text('Simpan'),
+            child: Text(tr('Simpan', 'Save')),
           ),
         ],
       ),
@@ -1930,14 +1954,16 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('URL Mihon / Suwayomi Engine'),
+        title: Text(tr('URL Mihon / Suwayomi Engine', 'Mihon / Suwayomi engine URL')),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'Di Windows biarkan kosong (otomatis lokal http://127.0.0.1:4567).\n'
-              'Di Android bisa diisi IP PC di Wi-Fi yang sama (mis. http://192.168.1.5:4567).',
+            Text(
+              tr(
+                'Di Windows biarkan kosong (otomatis lokal http://127.0.0.1:4567).\nDi Android bisa diisi IP PC di Wi-Fi yang sama (mis. http://192.168.1.5:4567).',
+                'On Windows leave empty (local http://127.0.0.1:4567 automatically).\nOn Android you can enter the PC IP on the same Wi-Fi (e.g. http://192.168.1.5:4567).',
+              ),
               style: TextStyle(fontSize: 12.5),
             ),
             const SizedBox(height: 10),
@@ -1955,11 +1981,11 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               notifier.updateSettings((s) => s.copyWith(suwayomiServerUrl: ''));
               Navigator.pop(ctx);
             },
-            child: const Text('Reset Lokal'),
+            child: Text(tr('Reset Lokal', 'Reset to local')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Batal'),
+            child: Text(tr('Batal', 'Cancel')),
           ),
           FilledButton(
             onPressed: () {
@@ -1969,7 +1995,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
               ref.invalidate(availableRepoExtensionsProvider);
               Navigator.pop(ctx);
             },
-            child: const Text('Simpan'),
+            child: Text(tr('Simpan', 'Save')),
           ),
         ],
       ),

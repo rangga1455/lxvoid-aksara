@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../l10n/app_language.dart';
 
 /// Human-friendly error description in Indonesian paired with the original
 /// technical error string for optional inspection.
@@ -35,11 +36,14 @@ class FriendlyError {
     if (lower.contains('extension untuk komik ini sedang tidak aktif') ||
         lower.contains('source tidak tersedia') ||
         lower.contains('runtime js') ||
-        lower.contains('ekstensi tidak aktif')) {
+        lower.contains('ekstensi tidak aktif') ||
+        // English UI messages thrown by the reader/detail screens.
+        lower.contains('extension for this comic is disabled') ||
+        lower.contains('extension is disabled')) {
       return FriendlyErrorInfo(
-        title: 'Extension tidak aktif',
+        title: tr('Extension tidak aktif', 'Extension disabled'),
         message:
-            'Aktifkan atau pasang ulang extension sumber ini di tab Browse → Extensions.',
+            tr('Aktifkan atau pasang ulang extension sumber ini di tab Browse → Extensions.', 'Enable or reinstall this source extension in Browse → Extensions.'),
         technicalDetail: raw,
         icon: Icons.extension_off_outlined,
       );
@@ -52,9 +56,9 @@ class FriendlyError {
         lower.contains('localhost:4567') ||
         (lower.contains('suwayomi') && lower.contains('connection refused'))) {
       return FriendlyErrorInfo(
-        title: 'Suwayomi Engine tidak terjangkau',
+        title: tr('Suwayomi Engine tidak terjangkau', 'Suwayomi Engine unreachable'),
         message:
-            'Pastikan server Suwayomi aktif atau periksa URL-nya di Pengaturan → Lanjutan.',
+            tr('Pastikan server Suwayomi aktif atau periksa URL-nya di Pengaturan → Lanjutan.', 'Make sure the Suwayomi server is running or check its URL in Settings → Advanced.'),
         technicalDetail: raw,
         icon: Icons.dns_outlined,
       );
@@ -71,9 +75,9 @@ class FriendlyError {
         lower.contains('connection timeout') ||
         lower.contains('receive timeout')) {
       return FriendlyErrorInfo(
-        title: 'Koneksi waktu habis',
+        title: tr('Koneksi waktu habis', 'Connection timed out'),
         message:
-            'Server terlalu lama merespons. Periksa koneksi lalu coba lagi.',
+            tr('Server terlalu lama merespons. Periksa koneksi lalu coba lagi.', 'The server took too long to respond. Check your connection and try again.'),
         technicalDetail: raw,
         icon: Icons.timer_off_outlined,
       );
@@ -84,45 +88,45 @@ class FriendlyError {
     if (statusCode != null) {
       if (statusCode == 403 || statusCode == 503 || lower.contains('cloudflare')) {
         return FriendlyErrorInfo(
-          title: 'Akses dibatasi server',
+          title: tr('Akses dibatasi server', 'Access restricted by server'),
           message:
-              'Situs sumber menolak akses (HTTP $statusCode) atau dilindungi Cloudflare.',
+              tr('Situs sumber menolak akses (HTTP $statusCode) atau dilindungi Cloudflare.', 'The source site denied access (HTTP $statusCode) or is protected by Cloudflare.'),
           technicalDetail: raw,
           icon: Icons.shield_outlined,
         );
       }
       if (statusCode == 404) {
         return FriendlyErrorInfo(
-          title: 'Konten tidak ditemukan',
+          title: tr('Konten tidak ditemukan', 'Content not found'),
           message:
-              'Halaman atau chapter mungkin telah dipindahkan atau dihapus (HTTP 404).',
+              tr('Halaman atau chapter mungkin telah dipindahkan atau dihapus (HTTP 404).', 'The page or chapter may have been moved or removed (HTTP 404).'),
           technicalDetail: raw,
           icon: Icons.search_off_rounded,
         );
       }
       if (statusCode == 429) {
         return FriendlyErrorInfo(
-          title: 'Terlalu banyak permintaan',
+          title: tr('Terlalu banyak permintaan', 'Too many requests'),
           message:
-              'Server sedang membatasi permintaan sementara (HTTP 429). Tunggu sebentar lalu coba lagi.',
+              tr('Server sedang membatasi permintaan sementara (HTTP 429). Tunggu sebentar lalu coba lagi.', 'The server is rate-limiting requests (HTTP 429). Wait a moment and try again.'),
           technicalDetail: raw,
           icon: Icons.hourglass_top_rounded,
         );
       }
       if (statusCode >= 500 && statusCode <= 599) {
         return FriendlyErrorInfo(
-          title: 'Server sumber bermasalah',
+          title: tr('Server sumber bermasalah', 'Source server error'),
           message:
-              'Situs sumber sedang mengalami gangguan (HTTP $statusCode). Coba lagi nanti.',
+              tr('Situs sumber sedang mengalami gangguan (HTTP $statusCode). Coba lagi nanti.', 'The source site is having problems (HTTP $statusCode). Try again later.'),
           technicalDetail: raw,
           icon: Icons.cloud_off_rounded,
         );
       }
       if (statusCode >= 400 && statusCode <= 499) {
         return FriendlyErrorInfo(
-          title: 'Permintaan ditolak server',
+          title: tr('Permintaan ditolak server', 'Request rejected by server'),
           message:
-              'Server sumber mengembalikan error HTTP $statusCode. Coba muat ulang.',
+              tr('Server sumber mengembalikan error HTTP $statusCode. Coba muat ulang.', 'The source server returned HTTP error $statusCode. Try reloading.'),
           technicalDetail: raw,
           icon: Icons.error_outline_rounded,
         );
@@ -131,9 +135,9 @@ class FriendlyError {
 
     if (lower.contains('cloudflare')) {
       return FriendlyErrorInfo(
-        title: 'Terhalang Cloudflare',
+        title: tr('Terhalang Cloudflare', 'Blocked by Cloudflare'),
         message:
-            'Situs sumber sedang mengaktifkan proteksi Cloudflare. Coba lagi beberapa saat lagi.',
+            tr('Situs sumber sedang mengaktifkan proteksi Cloudflare. Coba lagi beberapa saat lagi.', 'The source site has Cloudflare protection on. Try again in a while.'),
         technicalDetail: raw,
         icon: Icons.shield_outlined,
       );
@@ -152,9 +156,9 @@ class FriendlyError {
         lower.contains('handshakeexception') ||
         lower.contains('certificate_verify_failed')) {
       return FriendlyErrorInfo(
-        title: 'Tidak ada koneksi',
+        title: tr('Tidak ada koneksi', 'No connection'),
         message:
-            'Tidak dapat terhubung ke server. Periksa internet atau pengaturan DoH lalu coba lagi.',
+            tr('Tidak dapat terhubung ke server. Periksa internet atau pengaturan DoH lalu coba lagi.', 'Could not reach the server. Check your internet or DoH settings and try again.'),
         technicalDetail: raw,
         icon: Icons.wifi_off_rounded,
       );
@@ -162,9 +166,9 @@ class FriendlyError {
 
     // 6. Generic fallback
     return FriendlyErrorInfo(
-      title: 'Terjadi kesalahan',
-      message: 'Gagal memuat data. Coba lagi atau lihat detail teknisnya.',
-      technicalDetail: raw.isEmpty ? 'Error tidak diketahui' : raw,
+      title: tr('Terjadi kesalahan', 'Something went wrong'),
+      message: tr('Gagal memuat data. Coba lagi atau lihat detail teknisnya.', 'Failed to load data. Try again or view the technical details.'),
+      technicalDetail: raw.isEmpty ? tr('Error tidak diketahui', 'Unknown error') : raw,
       icon: Icons.error_outline_rounded,
     );
   }
@@ -213,17 +217,17 @@ class FriendlyError {
         actions: [
           TextButton.icon(
             icon: const Icon(Icons.copy_rounded, size: 16),
-            label: const Text('Salin'),
+            label: Text(tr('Salin', 'Copy')),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: technicalDetail));
               ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('Detail error disalin')),
+                SnackBar(content: Text(tr('Detail error disalin', 'Error details copied'))),
               );
             },
           ),
           FilledButton.tonal(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Tutup'),
+            child: Text(tr('Tutup', 'Close')),
           ),
         ],
       ),
