@@ -37,7 +37,7 @@ object NativeImageProxyServer {
     @Volatile
     private var port: Int = 0
 
-    private val workerPool = Executors.newFixedThreadPool(8)
+    private val workerPool = Executors.newFixedThreadPool(12)
 
     @Synchronized
     fun ensureStarted(): String {
@@ -123,9 +123,11 @@ object NativeImageProxyServer {
                             writeSimpleError(output, 400, "Missing url")
                             return
                         }
-                        val req = runCatching {
-                            source.buildNativeImageRequest(Page(0, "", rawUrl))
-                        }.getOrElse { GET(rawUrl, source.headers) }
+                        // Matches Mihon's MangaCoverFetcher: covers use GET(url, source.headers)
+                        // on source.client so custom OkHttp interceptors (e.g. Hitomi's
+                        // imageUrlInterceptor) run while preserving source.headers' Referer
+                        // instead of overwriting it with an empty Page.url.
+                        val req = GET(rawUrl, source.headers)
                         streamOkHttpResponse(source, req, output, route = "cover", headOnly = method == "HEAD")
                     }
                     "page" -> {
@@ -145,7 +147,11 @@ object NativeImageProxyServer {
                             writeSimpleError(output, 404, "No imageUrl resolved")
                             return
                         }
-                        val req = source.buildNativeImageRequest(page)
+                        var req = source.buildNativeImageRequest(page)
+                        val defaultReferer = source.headers["Referer"]
+                        if (req.header("Referer").isNullOrBlank() && !defaultReferer.isNullOrBlank()) {
+                            req = req.newBuilder().header("Referer", defaultReferer).build()
+                        }
                         streamOkHttpResponse(source, req, output, route = "page", headOnly = method == "HEAD")
                     }
                     else -> writeSimpleError(output, 404, "Not Found")
@@ -177,7 +183,15 @@ object NativeImageProxyServer {
         route: String,
         headOnly: Boolean,
     ) {
-        source.client.newCall(request).execute().use { resp ->
+        val response = try {
+            source.client.newCall(request).execute()
+        } catch (firstErr: java.io.IOException) {
+            // Retry once on transient HTTP/2 stream resets (common on CDNs like Hitomi).
+            Log.d(TAG, "Retrying $route after transient IO error: ${firstErr.message}")
+            source.client.newCall(request).execute()
+        }
+
+        response.use { resp ->
             val code = resp.code
             val reason = resp.message.ifBlank { if (code == 200) "OK" else "Error" }
             val contentType = resp.header("Content-Type") ?: "application/octet-stream"
