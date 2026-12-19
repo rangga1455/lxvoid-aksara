@@ -1,0 +1,1232 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/widgets/universal_image.dart';
+import '../../extensions/engines/local_source.dart';
+import '../../models/app_settings.dart';
+import '../../models/chapter.dart';
+import '../../models/enums.dart';
+import '../../models/manga.dart';
+import '../../models/page_item.dart';
+import '../../providers/app_providers.dart';
+
+class ReaderScreen extends ConsumerStatefulWidget {
+  const ReaderScreen({
+    super.key,
+    required this.manga,
+    required this.chapters,
+    required this.initialChapter,
+    this.initialPage = 0,
+  });
+
+  final Manga manga;
+  final List<Chapter> chapters;
+  final Chapter initialChapter;
+  final int initialPage;
+
+  @override
+  ConsumerState<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends ConsumerState<ReaderScreen> {
+  static const Duration _wheelTurnCooldown = Duration(milliseconds: 180);
+
+  final FocusNode _keyboardFocus = FocusNode();
+  final GlobalKey _webtoonViewportKey = GlobalKey();
+  final TransformationController _webtoonTransformCtrl =
+      TransformationController();
+  final Map<int, GlobalKey> _webtoonItemKeys = {};
+  final Map<int, double> _webtoonItemHeights = {};
+  final Map<int, int> _pageRetrySeeds = {};
+
+  PageController? _pageController;
+  ScrollController? _webtoonScrollController;
+  DateTime _lastWheelTurnAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  late List<Chapter> _orderedChapters; // oldest -> newest for prev/next nav
+  late int _chapterIdx;
+  late Chapter _currentChapter;
+
+  List<PageItem> _pages = const [];
+  bool _loading = true;
+  String? _error;
+
+  int _currentPage = 0;
+  bool _showOverlay = true;
+  late ReaderMode _activeMode;
+  late ReaderBgOption _activeBg;
+  double _webtoonZoom = 1.0;
+  double _webtoonPinchScale = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _orderedChapters = List<Chapter>.from(widget.chapters);
+    _orderedChapters.sort((a, b) {
+      if (a.chapterNumber >= 0 && b.chapterNumber >= 0 &&
+          a.chapterNumber != b.chapterNumber) {
+        return a.chapterNumber.compareTo(b.chapterNumber);
+      }
+      return b.sourceOrder.compareTo(a.sourceOrder);
+    });
+
+    _chapterIdx =
+        _orderedChapters.indexWhere((c) => c.id == widget.initialChapter.id);
+    if (_chapterIdx < 0) {
+      _orderedChapters = [widget.initialChapter];
+      _chapterIdx = 0;
+    }
+    _currentChapter = _orderedChapters[_chapterIdx];
+
+    final settings = ref.read(settingsProvider).value ?? const AppSettings();
+    _activeMode = widget.manga.readerModeOverride ?? settings.defaultReaderMode;
+    _activeBg = settings.readerBgOption;
+
+    _loadChapter(_currentChapter, startPage: widget.initialPage);
+  }
+
+  @override
+  void dispose() {
+    _keyboardFocus.dispose();
+    _webtoonTransformCtrl.dispose();
+    _pageController?.dispose();
+    _webtoonScrollController?.dispose();
+    super.dispose();
+  }
+
+  bool get _isDoublePage =>
+      _activeMode == ReaderMode.doublePageRtl ||
+      _activeMode == ReaderMode.doublePageLtr;
+
+  bool get _isRtl =>
+      _activeMode == ReaderMode.mangaRtl ||
+      _activeMode == ReaderMode.doublePageRtl;
+
+  int get _pageViewItemCount {
+    if (_pages.isEmpty) return 0;
+    return _isDoublePage ? (_pages.length / 2).ceil() : _pages.length;
+  }
+
+  int _pageIndexToSpread(int pageIndex) =>
+      _isDoublePage ? (pageIndex ~/ 2) : pageIndex;
+
+  int _spreadToPageIndex(int spreadIndex) =>
+      _isDoublePage ? (spreadIndex * 2).clamp(0, _pages.length - 1) : spreadIndex;
+
+  Future<void> _loadChapter(Chapter chapter, {int startPage = 0}) async {
+    setState(() {
+      _currentChapter = chapter;
+      _loading = true;
+      _error = null;
+      _pages = const [];
+      _pageRetrySeeds.clear();
+      _webtoonItemKeys.clear();
+      _webtoonItemHeights.clear();
+      _resetWebtoonPinch(notify: false);
+    });
+
+    try {
+      List<PageItem> loaded;
+      if (chapter.isDownloaded && chapter.downloadPath.isNotEmpty) {
+        loaded = await LocalSource.loadPagesFromLocalPath(chapter.downloadPath);
+      } else {
+        final source =
+            ref.read(sourceRegistryProvider).getById(widget.manga.sourceId);
+        if (source == null) {
+          throw Exception('Extension untuk komik ini sedang tidak aktif.');
+        }
+        loaded = await source.fetchChapterPages(chapter);
+      }
+
+      if (!mounted) return;
+      final clampedStart = loaded.isEmpty
+          ? 0
+          : startPage.clamp(0, loaded.length - 1);
+
+      _recreateControllers(clampedStart);
+      setState(() {
+        _pages = loaded;
+        _currentPage = clampedStart;
+        _loading = false;
+      });
+
+      if (loaded.isNotEmpty) {
+        _saveProgress(clampedStart);
+        _preloadAround(clampedStart);
+        if (_activeMode == ReaderMode.webtoon && clampedStart > 0) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _jumpWebtoonToPage(clampedStart, animate: false);
+          });
+        }
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  void _recreateControllers(int targetPage) {
+    _pageController?.dispose();
+    _webtoonScrollController?.dispose();
+    _webtoonItemKeys.clear();
+    _webtoonItemHeights.clear();
+    _resetWebtoonPinch(notify: false);
+
+    _pageController = PageController(initialPage: _pageIndexToSpread(targetPage));
+    _webtoonScrollController = ScrollController();
+    _webtoonScrollController!.addListener(_onWebtoonScroll);
+  }
+
+  void _resetWebtoonPinch({bool notify = true}) {
+    _webtoonTransformCtrl.value = Matrix4.identity();
+    if (notify) {
+      if (_webtoonPinchScale != 1.0) {
+        setState(() => _webtoonPinchScale = 1.0);
+      }
+    } else {
+      _webtoonPinchScale = 1.0;
+    }
+  }
+
+  void _syncWebtoonPinchScale({bool snapIfNearOne = false}) {
+    final scale = _webtoonTransformCtrl.value.getMaxScaleOnAxis();
+    if (snapIfNearOne && scale <= 1.03) {
+      _webtoonTransformCtrl.value = Matrix4.identity();
+      if (_webtoonPinchScale != 1.0) {
+        setState(() => _webtoonPinchScale = 1.0);
+      }
+      return;
+    }
+    if ((scale - _webtoonPinchScale).abs() >= 0.01) {
+      setState(() => _webtoonPinchScale = scale);
+    }
+  }
+
+  void _handleWebtoonDoubleTap(TapDownDetails details) {
+    if (_webtoonPinchScale > 1.05) {
+      _resetWebtoonPinch();
+      return;
+    }
+    const targetScale = 2.0;
+    final pos = details.localPosition;
+    final dx = -pos.dx * (targetScale - 1.0);
+    final dy = -pos.dy * (targetScale - 1.0);
+    final matrix = Matrix4.identity()
+      ..setEntry(0, 0, targetScale)
+      ..setEntry(1, 1, targetScale)
+      ..setEntry(0, 3, dx)
+      ..setEntry(1, 3, dy);
+    _webtoonTransformCtrl.value = matrix;
+    setState(() => _webtoonPinchScale = targetScale);
+  }
+
+  GlobalKey _keyForWebtoonPage(int index) =>
+      _webtoonItemKeys.putIfAbsent(index, GlobalKey.new);
+
+  int? _detectVisibleWebtoonPage() {
+    final vpBox =
+        _webtoonViewportKey.currentContext?.findRenderObject() as RenderBox?;
+    if (vpBox == null || !vpBox.hasSize) return null;
+
+    final vpTop = vpBox.localToGlobal(Offset.zero).dy;
+    final vpHeight = vpBox.size.height;
+    final vpBottom = vpTop + vpHeight;
+    final readingLineY = vpTop + vpHeight * 0.35;
+
+    int? containingPage;
+    int? nearestPage;
+    double nearestDistance = double.infinity;
+    var lastPageVisible = false;
+
+    for (final entry in _webtoonItemKeys.entries) {
+      final ctx = entry.value.currentContext;
+      if (ctx == null) continue;
+      final obj = ctx.findRenderObject();
+      if (obj is! RenderBox || !obj.hasSize) continue;
+
+      final top = obj.localToGlobal(Offset.zero).dy;
+      final height = obj.size.height;
+      final bottom = top + height;
+      if (height > 20) {
+        _webtoonItemHeights[entry.key] = height;
+      }
+
+      if (entry.key == _pages.length - 1 &&
+          bottom > vpTop &&
+          top < vpBottom) {
+        lastPageVisible = true;
+      }
+
+      if (top <= readingLineY && bottom >= readingLineY) {
+        containingPage = entry.key;
+      }
+
+      final centerY = (top + bottom) * 0.5;
+      final dist = (centerY - readingLineY).abs();
+      if (dist < nearestDistance) {
+        nearestDistance = dist;
+        nearestPage = entry.key;
+      }
+    }
+
+    final ctrl = _webtoonScrollController;
+    if (ctrl != null && ctrl.hasClients) {
+      if (ctrl.offset <= 2 && _webtoonItemKeys[0]?.currentContext != null) {
+        return 0;
+      }
+      if (lastPageVisible &&
+          ctrl.position.maxScrollExtent > 0 &&
+          ctrl.offset >= ctrl.position.maxScrollExtent - 24) {
+        return _pages.length - 1;
+      }
+    }
+
+    return containingPage ?? nearestPage;
+  }
+
+  void _onWebtoonScroll() {
+    final ctrl = _webtoonScrollController;
+    if (ctrl == null || !ctrl.hasClients || _pages.isEmpty) return;
+
+    int? detected = _detectVisibleWebtoonPage();
+    if (detected == null) {
+      final maxScroll = ctrl.position.maxScrollExtent;
+      if (maxScroll <= 0) return;
+      final ratio = (ctrl.offset / maxScroll).clamp(0.0, 1.0);
+      detected =
+          (ratio * (_pages.length - 1)).round().clamp(0, _pages.length - 1);
+    }
+
+    if (detected != _currentPage) {
+      setState(() => _currentPage = detected!);
+      _saveProgress(detected);
+      _preloadAround(detected);
+    }
+  }
+
+  void _jumpWebtoonToPage(int targetPage, {required bool animate}) {
+    final ctrl = _webtoonScrollController;
+    if (ctrl == null || !ctrl.hasClients || _pages.isEmpty) return;
+    final clamped = targetPage.clamp(0, _pages.length - 1);
+
+    final mountedCtx = _webtoonItemKeys[clamped]?.currentContext;
+    if (mountedCtx != null) {
+      Scrollable.ensureVisible(
+        mountedCtx,
+        duration: animate ? const Duration(milliseconds: 220) : Duration.zero,
+        curve: Curves.easeOut,
+        alignment: 0.05,
+      );
+      return;
+    }
+
+    final maxScroll = ctrl.position.maxScrollExtent;
+    if (maxScroll <= 0 || _pages.length <= 1) return;
+
+    double targetOffset;
+    if (_webtoonItemHeights.isNotEmpty) {
+      final avgHeight = _webtoonItemHeights.values.reduce((a, b) => a + b) /
+          _webtoonItemHeights.length;
+      var sum = 40.0; // matches ListView top padding
+      for (var i = 0; i < clamped; i++) {
+        sum += _webtoonItemHeights[i] ?? avgHeight;
+      }
+      targetOffset = sum.clamp(0.0, maxScroll);
+    } else {
+      targetOffset = (clamped / (_pages.length - 1)) * maxScroll;
+    }
+
+    if (animate) {
+      ctrl.animateTo(
+        targetOffset,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    } else {
+      ctrl.jumpTo(targetOffset);
+    }
+  }
+
+  Future<void> _saveProgress(int pageIndex) async {
+    if (_pages.isEmpty) return;
+    final settings = ref.read(settingsProvider).value ?? const AppSettings();
+    final isFinished = pageIndex >= _pages.length - 1;
+    await ref.read(databaseProvider).updateChapterProgress(
+          mangaId: widget.manga.id,
+          chapterId: _currentChapter.id,
+          lastPageRead: pageIndex,
+          totalPages: _pages.length,
+          markRead: isFinished,
+          recordHistory: !settings.incognitoMode,
+        );
+
+    if (isFinished &&
+        settings.autoDeleteReadDownloads &&
+        _currentChapter.isDownloaded &&
+        widget.manga.sourceId != 'builtin.local') {
+      await ref
+          .read(downloadServiceProvider)
+          .deleteDownloadedChapter(_currentChapter);
+      _currentChapter = _currentChapter.copyWith(
+        isDownloaded: false,
+        downloadPath: '',
+      );
+    }
+
+    if (isFinished &&
+        settings.autoSyncOnRead &&
+        settings.syncFolderPath.trim().isNotEmpty) {
+      try {
+        await ref
+            .read(backupServiceProvider)
+            .exportSyncSnapshot(settings.syncFolderPath);
+      } catch (_) {}
+    }
+  }
+
+  void _preloadAround(int index) {
+    if (!mounted) return;
+    final settings = ref.read(settingsProvider).value ?? const AppSettings();
+    final ahead = settings.preloadPagesAhead.clamp(1, 5);
+    final decodeWidth = computeReaderDecodeWidth(
+      context,
+      downscale: settings.downscaleReaderImages,
+    );
+
+    for (var offset = 1; offset <= ahead; offset++) {
+      final target = index + offset;
+      if (target >= _pages.length) break;
+      final page = _pages[target];
+      if (page.isLocal && page.localFilePath != null) {
+        final lower = page.localFilePath!.toLowerCase();
+        if (!lower.endsWith('.avif') && !lower.endsWith('.avis')) {
+          final sizedProvider = ResizeImage.resizeIfNeeded(
+            decodeWidth,
+            null,
+            FileImage(File(page.localFilePath!)),
+          );
+          precacheImage(sizedProvider, context).catchError((_) {});
+        }
+      } else if (!page.isMemory &&
+          page.imageUrl != null &&
+          page.imageUrl!.isNotEmpty) {
+        UniversalImage.precacheNetworkUrl(
+          context,
+          page.imageUrl!,
+          headers: page.headers,
+          decodeWidth: decodeWidth,
+        ).ignore();
+      }
+    }
+  }
+
+  Future<void> _retryPage(PageItem page) async {
+    final url = page.imageUrl;
+    if (url != null && url.isNotEmpty) {
+      await UniversalImage.evictCache(url);
+    }
+    if (!mounted) return;
+    setState(() {
+      _pageRetrySeeds[page.index] = (_pageRetrySeeds[page.index] ?? 0) + 1;
+    });
+  }
+
+  void _goToPage(int pageIndex) {
+    if (_pages.isEmpty) return;
+    final clamped = pageIndex.clamp(0, _pages.length - 1);
+    setState(() => _currentPage = clamped);
+    _saveProgress(clamped);
+    _preloadAround(clamped);
+
+    if (_activeMode == ReaderMode.webtoon) {
+      _jumpWebtoonToPage(clamped, animate: true);
+    } else {
+      final spread = _pageIndexToSpread(clamped);
+      if (_pageController != null && _pageController!.hasClients) {
+        _pageController!.animateToPage(
+          spread,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+        );
+      }
+    }
+  }
+
+  void _stepPage(int delta) {
+    if (_pages.isEmpty) return;
+    if (_activeMode == ReaderMode.webtoon) {
+      final ctrl = _webtoonScrollController;
+      if (ctrl != null && ctrl.hasClients) {
+        final nextOffset = (ctrl.offset + delta * 460)
+            .clamp(0.0, ctrl.position.maxScrollExtent);
+        ctrl.animateTo(
+          nextOffset,
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+        );
+      }
+      return;
+    }
+
+    final step = _isDoublePage ? delta * 2 : delta;
+    final target = _currentPage + step;
+    if (target < 0) {
+      _goToChapter(_chapterIdx - 1);
+    } else if (target >= _pages.length) {
+      _goToChapter(_chapterIdx + 1);
+    } else {
+      _goToPage(target);
+    }
+  }
+
+  void _goToChapter(int targetIndex) {
+    if (targetIndex < 0 || targetIndex >= _orderedChapters.length) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 1),
+          content: Text(
+            targetIndex < 0
+                ? 'Ini sudah chapter pertama'
+                : 'Ini sudah chapter terakhir',
+          ),
+        ),
+      );
+      return;
+    }
+    _chapterIdx = targetIndex;
+    _loadChapter(_orderedChapters[_chapterIdx], startPage: 0);
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.escape) {
+      Navigator.of(context).maybePop();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.space ||
+        key == LogicalKeyboardKey.keyH ||
+        key == LogicalKeyboardKey.keyF) {
+      setState(() => _showOverlay = !_showOverlay);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.pageUp) {
+      _goToChapter(_chapterIdx - 1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.pageDown) {
+      _goToChapter(_chapterIdx + 1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.keyS) {
+      _stepPage(1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp || key == LogicalKeyboardKey.keyW) {
+      _stepPage(-1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowRight || key == LogicalKeyboardKey.keyD) {
+      _stepPage(_isRtl ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowLeft || key == LogicalKeyboardKey.keyA) {
+      _stepPage(_isRtl ? 1 : -1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.equal || key == LogicalKeyboardKey.numpadAdd) {
+      setState(() => _webtoonZoom = (_webtoonZoom + 0.15).clamp(0.7, 2.5));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.minus ||
+        key == LogicalKeyboardKey.numpadSubtract) {
+      setState(() => _webtoonZoom = (_webtoonZoom - 0.15).clamp(0.7, 2.5));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.digit0) {
+      setState(() {
+        _webtoonZoom = 1.0;
+        _resetWebtoonPinch(notify: false);
+      });
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider).value ?? const AppSettings();
+    final bgColor = Color(_activeBg.colorValue);
+    final isLightBg = _activeBg == ReaderBgOption.white ||
+        _activeBg == ReaderBgOption.sepia;
+
+    return Focus(
+      focusNode: _keyboardFocus,
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Scaffold(
+        backgroundColor: bgColor,
+        body: Stack(
+          children: [
+            Positioned.fill(
+              child: _buildReaderContent(settings, isLightBg),
+            ),
+            if (settings.showPageNumber && _pages.isNotEmpty && !_showOverlay)
+              Positioned(
+                bottom: 12,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.6),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        '${_currentPage + 1} / ${_pages.length}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            if (_showOverlay) _buildTopOverlay(context),
+            if (_showOverlay) _buildBottomOverlay(context),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReaderContent(AppSettings settings, bool isLightBg) {
+    if (_loading) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const CircularProgressIndicator(),
+            const SizedBox(height: 12),
+            Text(
+              'Memuat ${_currentChapter.name}...',
+              style: TextStyle(color: isLightBg ? Colors.black87 : Colors.white70),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: Colors.redAccent),
+              const SizedBox(height: 10),
+              Text(
+                'Gagal memuat halaman: $_error',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: isLightBg ? Colors.black87 : Colors.white),
+              ),
+              const SizedBox(height: 14),
+              FilledButton.icon(
+                onPressed: () =>
+                    _loadChapter(_currentChapter, startPage: _currentPage),
+                icon: const Icon(Icons.refresh),
+                label: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_pages.isEmpty) {
+      return Center(
+        child: Text(
+          'Chapter ini tidak memiliki halaman gambar.',
+          style: TextStyle(color: isLightBg ? Colors.black87 : Colors.white),
+        ),
+      );
+    }
+
+    if (_activeMode == ReaderMode.webtoon) {
+      return _buildWebtoonReader(settings);
+    }
+    return _buildPagedReader(settings);
+  }
+
+  Widget _buildWebtoonReader(AppSettings settings) {
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final configuredBase = settings.webtoonMaxWidthPx <= 0
+        ? screenWidth
+        : (screenWidth > settings.webtoonMaxWidthPx
+            ? settings.webtoonMaxWidthPx.toDouble()
+            : screenWidth);
+    final maxReaderWidth = configuredBase * _webtoonZoom;
+
+    return GestureDetector(
+      key: _webtoonViewportKey,
+      behavior: HitTestBehavior.translucent,
+      onTap: () => setState(() => _showOverlay = !_showOverlay),
+      onDoubleTapDown: _handleWebtoonDoubleTap,
+      onDoubleTap: () {},
+      child: InteractiveViewer(
+        transformationController: _webtoonTransformCtrl,
+        minScale: 1.0,
+        maxScale: 3.5,
+        panEnabled: _webtoonPinchScale > 1.01,
+        scaleEnabled: true,
+        onInteractionUpdate: (_) => _syncWebtoonPinchScale(),
+        onInteractionEnd: (_) => _syncWebtoonPinchScale(snapIfNearOne: true),
+        child: ListView.builder(
+          controller: _webtoonScrollController,
+          padding: const EdgeInsets.only(top: 40, bottom: 80),
+          itemCount: _pages.length + 1,
+          itemBuilder: (context, index) {
+            if (index == _pages.length) {
+              return _buildChapterEndFooter();
+            }
+            final page = _pages[index];
+            return Center(
+              key: _keyForWebtoonPage(index),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: maxReaderWidth),
+                child: _ReaderPageImage(
+                  page: page,
+                  fit: BoxFit.fitWidth,
+                  downscale: settings.downscaleReaderImages,
+                  retrySeed: _pageRetrySeeds[page.index] ?? 0,
+                  onRetry: () => _retryPage(page),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPagedReader(AppSettings settings) {
+    return Listener(
+      onPointerSignal: (signal) {
+        if (signal is PointerScrollEvent && signal.scrollDelta.dy.abs() > 20) {
+          final now = DateTime.now();
+          if (now.difference(_lastWheelTurnAt) < _wheelTurnCooldown) {
+            return;
+          }
+          _lastWheelTurnAt = now;
+          _stepPage(signal.scrollDelta.dy > 0 ? 1 : -1);
+        }
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTapUp: (details) {
+          if (!settings.tapNavigationEnabled) {
+            setState(() => _showOverlay = !_showOverlay);
+            return;
+          }
+          final w = MediaQuery.sizeOf(context).width;
+          final x = details.globalPosition.dx;
+          final dir = settings.invertTapNavigation ? -1 : 1;
+          if (x < w * 0.30) {
+            _stepPage((_isRtl ? 1 : -1) * dir);
+          } else if (x > w * 0.70) {
+            _stepPage((_isRtl ? -1 : 1) * dir);
+          } else {
+            setState(() => _showOverlay = !_showOverlay);
+          }
+        },
+        child: PageView.builder(
+          controller: _pageController,
+          reverse: _isRtl,
+          itemCount: _pageViewItemCount,
+          onPageChanged: (spreadIndex) {
+            final pageIdx = _spreadToPageIndex(spreadIndex);
+            setState(() => _currentPage = pageIdx);
+            _saveProgress(pageIdx);
+            _preloadAround(pageIdx);
+          },
+          itemBuilder: (context, spreadIndex) {
+            if (_isDoublePage) {
+              final firstIdx = spreadIndex * 2;
+              final secondIdx = firstIdx + 1;
+              final first = _pages[firstIdx];
+              final second =
+                  secondIdx < _pages.length ? _pages[secondIdx] : null;
+              final left = _isRtl ? second : first;
+              final right = _isRtl ? first : second;
+
+              return InteractiveViewer(
+                minScale: 1.0,
+                maxScale: 3.5,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (left != null)
+                      Expanded(
+                        child: _ReaderPageImage(
+                          page: left,
+                          fit: BoxFit.contain,
+                          downscale: settings.downscaleReaderImages,
+                          retrySeed: _pageRetrySeeds[left.index] ?? 0,
+                          onRetry: () => _retryPage(left),
+                        ),
+                      ),
+                    if (right != null)
+                      Expanded(
+                        child: _ReaderPageImage(
+                          page: right,
+                          fit: BoxFit.contain,
+                          downscale: settings.downscaleReaderImages,
+                          retrySeed: _pageRetrySeeds[right.index] ?? 0,
+                          onRetry: () => _retryPage(right),
+                        ),
+                      ),
+                  ],
+                ),
+              );
+            }
+
+            final page = _pages[spreadIndex];
+            return InteractiveViewer(
+              minScale: 1.0,
+              maxScale: 4.0,
+              child: Center(
+                child: _ReaderPageImage(
+                  page: page,
+                  fit: BoxFit.contain,
+                  downscale: settings.downscaleReaderImages,
+                  retrySeed: _pageRetrySeeds[page.index] ?? 0,
+                  onRetry: () => _retryPage(page),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildChapterEndFooter() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
+      child: Center(
+        child: Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          alignment: WrapAlignment.center,
+          children: [
+            if (_chapterIdx > 0)
+              OutlinedButton.icon(
+                onPressed: () => _goToChapter(_chapterIdx - 1),
+                icon: const Icon(Icons.skip_previous_rounded),
+                label: const Text('Chapter Sebelumnya'),
+              ),
+            if (_chapterIdx < _orderedChapters.length - 1)
+              FilledButton.icon(
+                onPressed: () => _goToChapter(_chapterIdx + 1),
+                icon: const Icon(Icons.skip_next_rounded),
+                label: const Text('Chapter Berikutnya'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopOverlay(BuildContext context) {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.78),
+        child: SafeArea(
+          bottom: false,
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: () => Navigator.of(context).pop(),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      widget.manga.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    Text(
+                      _currentChapter.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: 'Bookmark Chapter',
+                icon: Icon(
+                  _currentChapter.isBookmarked
+                      ? Icons.bookmark
+                      : Icons.bookmark_border,
+                  color: Colors.white,
+                ),
+                onPressed: () async {
+                  final next = !_currentChapter.isBookmarked;
+                  await ref
+                      .read(databaseProvider)
+                      .toggleChapterBookmark(_currentChapter.id, next);
+                  setState(() {
+                    _currentChapter =
+                        _currentChapter.copyWith(isBookmarked: next);
+                  });
+                },
+              ),
+              IconButton(
+                tooltip: 'Pengaturan Reader',
+                icon: const Icon(Icons.tune_rounded, color: Colors.white),
+                onPressed: () => _showQuickReaderSettings(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomOverlay(BuildContext context) {
+    final total = _pages.length;
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: Material(
+        color: Colors.black.withValues(alpha: 0.78),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (total > 1)
+                  Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Chapter Sebelumnya',
+                        icon: const Icon(
+                          Icons.skip_previous_rounded,
+                          color: Colors.white,
+                        ),
+                        onPressed: _chapterIdx > 0
+                            ? () => _goToChapter(_chapterIdx - 1)
+                            : null,
+                      ),
+                      Text(
+                        '${_currentPage + 1}',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: _currentPage.toDouble().clamp(0, (total - 1).toDouble()),
+                          min: 0,
+                          max: (total - 1).toDouble(),
+                          divisions: total > 1 ? total - 1 : 1,
+                          onChanged: (v) => _goToPage(v.round()),
+                        ),
+                      ),
+                      Text(
+                        '$total',
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                      IconButton(
+                        tooltip: 'Chapter Berikutnya',
+                        icon: const Icon(
+                          Icons.skip_next_rounded,
+                          color: Colors.white,
+                        ),
+                        onPressed: _chapterIdx < _orderedChapters.length - 1
+                            ? () => _goToChapter(_chapterIdx + 1)
+                            : null,
+                      ),
+                    ],
+                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  children: [
+                    TextButton.icon(
+                      onPressed: () => _showQuickReaderSettings(context),
+                      icon: const Icon(Icons.view_carousel_outlined,
+                          color: Colors.white70, size: 18),
+                      label: Text(
+                        _activeMode.label,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12),
+                      ),
+                    ),
+                    if (_activeMode == ReaderMode.webtoon)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            tooltip: 'Perkecil',
+                            icon: const Icon(Icons.zoom_out,
+                                color: Colors.white70, size: 20),
+                            onPressed: () => setState(
+                              () => _webtoonZoom =
+                                  (_webtoonZoom - 0.15).clamp(0.7, 2.5),
+                            ),
+                          ),
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => setState(() {
+                              _webtoonZoom = 1.0;
+                              _resetWebtoonPinch(notify: false);
+                            }),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              child: Text(
+                                '${(_webtoonZoom * _webtoonPinchScale * 100).round()}%',
+                                style: const TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Perbesar',
+                            icon: const Icon(Icons.zoom_in,
+                                color: Colors.white70, size: 20),
+                            onPressed: () => setState(
+                              () => _webtoonZoom =
+                                  (_webtoonZoom + 0.15).clamp(0.7, 2.5),
+                            ),
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showQuickReaderSettings(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) => SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Mode Baca',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: ReaderMode.values.map((mode) {
+                    return ChoiceChip(
+                      label: Text(mode.label),
+                      selected: _activeMode == mode,
+                      onSelected: (_) {
+                        setState(() {
+                          _activeMode = mode;
+                          _recreateControllers(_currentPage);
+                        });
+                        ref
+                            .read(databaseProvider)
+                            .setMangaReaderModeOverride(widget.manga.id, mode);
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Warna Latar Reader',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  children: ReaderBgOption.values.map((bg) {
+                    return ChoiceChip(
+                      label: Text(bg.label),
+                      selected: _activeBg == bg,
+                      onSelected: (_) {
+                        setState(() => _activeBg = bg);
+                        ref.read(settingsProvider.notifier).updateSettings(
+                              (s) => s.copyWith(readerBgOption: bg),
+                            );
+                        setSheetState(() {});
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Shortcut Windows: Panah / A-D (halaman), W-S (scroll), PageUp/PageDown (chapter), Space/F (HUD), +/- (zoom), Esc (keluar).',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+int? computeReaderDecodeWidth(
+  BuildContext context, {
+  required bool downscale,
+}) {
+  if (!downscale) return null;
+  final dpr = MediaQuery.devicePixelRatioOf(context);
+  final screenW = MediaQuery.sizeOf(context).width;
+  // Cap decoded image width to prevent 4K scans from eating excessive RAM
+  return (screenW * dpr).round().clamp(720, 1800);
+}
+
+class _ReaderPageImage extends StatelessWidget {
+  const _ReaderPageImage({
+    required this.page,
+    required this.fit,
+    required this.downscale,
+    required this.retrySeed,
+    required this.onRetry,
+  });
+
+  final PageItem page;
+  final BoxFit fit;
+  final bool downscale;
+  final int retrySeed;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final decodeWidth = computeReaderDecodeWidth(context, downscale: downscale);
+    final widgetKey = ValueKey(
+      '${page.index}_${page.imageUrl ?? page.localFilePath ?? 'mem'}_$retrySeed',
+    );
+
+    if (page.isMemory && page.memoryBytes != null) {
+      return UniversalImage.memory(
+        page.memoryBytes!,
+        key: widgetKey,
+        fit: fit,
+        memCacheWidth: decodeWidth,
+        gaplessPlayback: true,
+        errorBuilder: (_) => _errorBox(),
+      );
+    }
+
+    if (page.isLocal && page.localFilePath != null) {
+      return UniversalImage.file(
+        File(page.localFilePath!),
+        key: widgetKey,
+        fit: fit,
+        memCacheWidth: decodeWidth,
+        gaplessPlayback: true,
+        errorBuilder: (_) => _errorBox(),
+      );
+    }
+
+    if (page.imageUrl == null || page.imageUrl!.isEmpty) {
+      return _errorBox();
+    }
+
+    return UniversalImage.network(
+      page.imageUrl!,
+      key: widgetKey,
+      headers: page.headers,
+      fit: fit,
+      memCacheWidth: decodeWidth,
+      progressIndicatorBuilder: (context, progress) {
+        return SizedBox(
+          height: 360,
+          child: Center(
+            child: CircularProgressIndicator(value: progress),
+          ),
+        );
+      },
+      errorBuilder: (_) => _errorBox(),
+    );
+  }
+
+  Widget _errorBox() {
+    return Container(
+      height: 300,
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.broken_image_outlined, size: 40, color: Colors.white54),
+          const SizedBox(height: 6),
+          Text(
+            'Gagal memuat halaman ${page.index + 1}',
+            style: const TextStyle(color: Colors.white70),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: onRetry,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: Colors.white,
+              side: const BorderSide(color: Colors.white38),
+            ),
+            icon: const Icon(Icons.refresh_rounded, size: 16),
+            label: const Text('Coba Lagi'),
+          ),
+        ],
+      ),
+    );
+  }
+}

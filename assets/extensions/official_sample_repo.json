@@ -1,0 +1,64 @@
+{
+  "name": "Lxvoid Aksara Official Sample Repo",
+  "version": 1,
+  "description": "Repository bawaan berisi extension resmi berbasis API publik MangaDex untuk langsung diuji di Android & Windows.",
+  "extensions": [
+    {
+      "id": "org.mangadex.multi",
+      "name": "MangaDex (ID / EN)",
+      "version": "1.0.0",
+      "lang": "multi",
+      "engine": "mangadex_api",
+      "iconUrl": "https://mangadex.org/favicon.ico",
+      "baseUrl": "https://api.mangadex.org",
+      "nsfw": false,
+      "description": "Public MangaDex REST API v5 dengan dukungan chapter Bahasa Indonesia & Inggris.",
+      "config": {
+        "apiBaseUrl": "https://api.mangadex.org",
+        "uploadsBaseUrl": "https://uploads.mangadex.org",
+        "siteBaseUrl": "https://mangadex.org",
+        "translatedLanguages": ["id", "en"],
+        "contentRatings": ["safe", "suggestive"],
+        "dataSaver": false
+      }
+    },
+    {
+      "id": "org.mangadex.id",
+      "name": "MangaDex (Indonesia)",
+      "version": "1.0.0",
+      "lang": "id",
+      "engine": "mangadex_api",
+      "iconUrl": "https://mangadex.org/favicon.ico",
+      "baseUrl": "https://api.mangadex.org",
+      "nsfw": false,
+      "description": "MangaDex API v5 khusus chapter terjemahan Bahasa Indonesia.",
+      "config": {
+        "apiBaseUrl": "https://api.mangadex.org",
+        "uploadsBaseUrl": "https://uploads.mangadex.org",
+        "siteBaseUrl": "https://mangadex.org",
+        "translatedLanguages": ["id"],
+        "contentRatings": ["safe", "suggestive"],
+        "dataSaver": false
+      }
+    },
+    {
+      "id": "org.mangadex.datasaver",
+      "name": "MangaDex (Hemat RAM & Kuota)",
+      "version": "1.0.0",
+      "lang": "multi",
+      "engine": "mangadex_api",
+      "iconUrl": "https://mangadex.org/favicon.ico",
+      "baseUrl": "https://api.mangadex.org",
+      "nsfw": false,
+      "description": "MangaDex API v5 mode Data Saver untuk pemakaian RAM & bandwidth ekstra ringan.",
+      "config": {
+        "apiBaseUrl": "https://api.mangadex.org",
+        "uploadsBaseUrl": "https://uploads.mangadex.org",
+        "siteBaseUrl": "https://mangadex.org",
+        "translatedLanguages": ["id", "en"],
+        "contentRatings": ["safe", "suggestive"],
+        "dataSaver": true
+      }
+    }
+  ]
+}

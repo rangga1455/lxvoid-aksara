@@ -1,0 +1,106 @@
+{
+  "name": "Custom KomiFlow Extension Repo Template",
+  "version": 1,
+  "description": "Host file ini di GitHub Raw / Cloudflare Pages / server sendiri, lalu masukkan URL-nya di menu Browse -> Extensions -> Manage Repos.",
+  "extensions": [
+    {
+      "id": "com.example.htmlsite",
+      "name": "Contoh HTML CSS Scraper",
+      "version": "1.0.0",
+      "lang": "id",
+      "engine": "html_css",
+      "iconUrl": "",
+      "baseUrl": "https://example-comics.invalid",
+      "nsfw": false,
+      "description": "Template deklaratif untuk situs komik berbasis HTML + CSS selector. Jalan identik di Android dan Windows.",
+      "config": {
+        "headers": {
+          "Referer": "https://example-comics.invalid/",
+          "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+        },
+        "popularUrl": "{{baseUrl}}/popular?page={{page}}",
+        "latestUrl": "{{baseUrl}}/latest?page={{page}}",
+        "searchUrl": "{{baseUrl}}/search?q={{query}}&page={{page}}",
+        "list": {
+          "itemSelector": ".manga-card",
+          "titleSelector": ".manga-title",
+          "urlSelector": "a",
+          "urlAttr": "href",
+          "coverSelector": "img",
+          "coverAttrs": ["data-src", "data-lazy-src", "src"]
+        },
+        "details": {
+          "titleSelector": "h1.title",
+          "descriptionSelector": ".synopsis",
+          "authorSelector": ".author",
+          "statusSelector": ".status",
+          "coverSelector": ".cover img",
+          "coverAttrs": ["data-src", "src"],
+          "genreSelector": ".genres a"
+        },
+        "chapters": {
+          "itemSelector": ".chapter-list li",
+          "nameSelector": "a",
+          "urlSelector": "a",
+          "urlAttr": "href",
+          "dateSelector": ".date",
+          "reverse": false
+        },
+        "pages": {
+          "imageSelector": "#reader-area img",
+          "imageAttrs": ["data-src", "data-lazy-src", "src"]
+        }
+      }
+    },
+    {
+      "id": "com.example.jsonapi",
+      "name": "Contoh JSON REST API",
+      "version": "1.0.0",
+      "lang": "en",
+      "engine": "json_api",
+      "iconUrl": "",
+      "baseUrl": "https://api.example-comics.invalid",
+      "nsfw": false,
+      "description": "Template deklaratif untuk sumber berbasis JSON REST API.",
+      "config": {
+        "headers": {
+          "Accept": "application/json"
+        },
+        "popularUrl": "{{baseUrl}}/comics?sort=popular&page={{page}}",
+        "latestUrl": "{{baseUrl}}/comics?sort=latest&page={{page}}",
+        "searchUrl": "{{baseUrl}}/comics?q={{query}}&page={{page}}",
+        "detailsUrl": "{{baseUrl}}/comics/{{mangaId}}",
+        "chaptersUrl": "{{baseUrl}}/comics/{{mangaId}}/chapters",
+        "pagesUrl": "{{baseUrl}}/chapters/{{chapterId}}/pages",
+        "list": {
+          "itemsPath": "data",
+          "idPath": "id",
+          "titlePath": "title",
+          "urlTemplate": "{{id}}",
+          "coverPath": "cover_url"
+        },
+        "details": {
+          "rootPath": "data",
+          "titlePath": "title",
+          "descriptionPath": "description",
+          "authorPath": "author",
+          "statusPath": "status",
+          "coverPath": "cover_url",
+          "genresPath": "genres"
+        },
+        "chapters": {
+          "itemsPath": "data",
+          "idPath": "id",
+          "namePath": "title",
+          "numberPath": "chapter_number",
+          "urlTemplate": "{{id}}",
+          "scanlatorPath": "group"
+        },
+        "pages": {
+          "itemsPath": "data.pages",
+          "imageUrlPath": "url"
+        }
+      }
+    }
+  ]
+}
