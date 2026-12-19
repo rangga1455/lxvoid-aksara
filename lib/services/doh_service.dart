@@ -26,6 +26,7 @@ class DohService {
   DohProviderOption _provider = DohProviderOption.cloudflare;
   DohProviderOption get provider => _provider;
 
+  String? _lastWorkingEndpoint;
   HttpClient Function()? _rawClientFactory;
   final Map<String, _DnsCacheEntry> _cache = {};
   final Map<String, Future<List<InternetAddress>>> _inFlight = {};
@@ -54,6 +55,7 @@ class DohService {
   void setProvider(DohProviderOption next) {
     if (_provider != next) {
       _provider = next;
+      _lastWorkingEndpoint = null;
       _cache.clear();
     }
   }
@@ -135,10 +137,35 @@ class DohService {
     String host,
     DohProviderOption option,
   ) async {
-    final endpoints = <String>[
-      if (option.primaryEndpoint.isNotEmpty) option.primaryEndpoint,
-      if (option.fallbackEndpoint.isNotEmpty) option.fallbackEndpoint,
+    // Try the user's selected provider first (IP-literal endpoints have no SNI
+    // to block), then automatically fail over to other healthy DoH providers
+    // so Indonesian ISPs that block 1.1.1.1 still work without Android Private DNS.
+    final orderedProviders = <DohProviderOption>[
+      option,
+      for (final p in const [
+        DohProviderOption.cloudflare,
+        DohProviderOption.google,
+        DohProviderOption.quad9,
+        DohProviderOption.adguard,
+      ])
+        if (p != option) p,
     ];
+
+    final endpoints = <String>[];
+    final sticky = _lastWorkingEndpoint;
+    if (sticky != null && sticky.isNotEmpty) {
+      endpoints.add(sticky);
+    }
+    for (final p in orderedProviders) {
+      if (p.primaryEndpoint.isNotEmpty &&
+          !endpoints.contains(p.primaryEndpoint)) {
+        endpoints.add(p.primaryEndpoint);
+      }
+      if (p.fallbackEndpoint.isNotEmpty &&
+          !endpoints.contains(p.fallbackEndpoint)) {
+        endpoints.add(p.fallbackEndpoint);
+      }
+    }
 
     for (final base in endpoints) {
       try {
@@ -150,10 +177,11 @@ class DohService {
         );
         final entry = await _fetchDnsJson(uri);
         if (entry != null && entry.addresses.isNotEmpty) {
+          _lastWorkingEndpoint = base;
           return entry;
         }
       } catch (_) {
-        // Try fallback endpoint
+        // Try next DoH endpoint
       }
     }
     return _DnsCacheEntry(const [], DateTime.now());
@@ -161,11 +189,11 @@ class DohService {
 
   Future<_DnsCacheEntry?> _fetchDnsJson(Uri uri) async {
     final client = _rawClientFactory != null ? _rawClientFactory!() : HttpClient();
-    client.connectionTimeout = const Duration(seconds: 6);
+    client.connectionTimeout = const Duration(seconds: 4);
     try {
       final req = await client.getUrl(uri);
       req.headers.set('Accept', 'application/dns-json');
-      final res = await req.close().timeout(const Duration(seconds: 6));
+      final res = await req.close().timeout(const Duration(seconds: 4));
       if (res.statusCode != 200) return null;
 
       final body = await res.transform(utf8.decoder).join();

@@ -167,8 +167,8 @@ enum DohProviderOption {
   adguard(
     'adguard',
     'AdGuard DNS',
-    'https://dns.adguard-dns.com/resolve',
     'https://94.140.14.14/resolve',
+    'https://dns.adguard-dns.com/resolve',
   );
 
   const DohProviderOption(
