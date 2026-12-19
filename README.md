@@ -23,9 +23,9 @@ Ambil APK terbaru di halaman **[Releases](https://github.com/rangga1455/lxvoid-a
 
 | File | Untuk |
 |---|---|
-| `app-arm64-v8a-release.apk` | Hampir semua HP Android modern (**pilih ini kalau ragu**) |
-| `app-armeabi-v7a-release.apk` | HP Android lama (32-bit) |
-| `app-x86_64-release.apk` | Emulator dan perangkat x86 |
+| `Lxvoid-Aksara-v…-arm64-v8a-release.apk` | Hampir semua HP Android modern (**pilih ini kalau ragu**) |
+| `Lxvoid-Aksara-v…-armeabi-v7a-release.apk` | HP Android lama (32-bit) |
+| `Lxvoid-Aksara-v…-x86_64-release.apk` | Emulator dan perangkat x86 |
 
 Butuh **Android 7.0** atau lebih baru. Setelah terpasang, aplikasi memberi tahu sendiri saat ada versi baru dan bisa langsung mengunduh serta memasangnya.
 
