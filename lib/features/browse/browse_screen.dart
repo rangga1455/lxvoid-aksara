@@ -764,7 +764,13 @@ Widget _buildSourceOverflowMenu(
               color: isPinned ? cs.primary : null,
             ),
             const SizedBox(width: 10),
-            Text(isPinned ? 'Lepas Pin' : 'Pin ke atas'),
+            Flexible(
+              child: Text(
+                isPinned ? 'Lepas Pin' : 'Pin ke atas',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
           ],
         ),
       ),
@@ -775,7 +781,13 @@ Widget _buildSourceOverflowMenu(
             children: [
               Icon(Icons.settings_outlined, size: 18),
               SizedBox(width: 10),
-              Text('Pengaturan Source'),
+              Flexible(
+                child: Text(
+                  'Pengaturan Source',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),
@@ -786,7 +798,13 @@ Widget _buildSourceOverflowMenu(
             children: [
               Icon(Icons.new_releases_outlined, size: 18),
               SizedBox(width: 10),
-              Text('Buka Terbaru'),
+              Flexible(
+                child: Text(
+                  'Buka Terbaru',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),
