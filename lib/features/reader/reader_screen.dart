@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/universal_image.dart';
 import '../../extensions/engines/local_source.dart';
 import '../../models/app_settings.dart';
@@ -816,53 +817,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   Widget _buildReaderContent(AppSettings settings, bool isLightBg) {
     if (_loading) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 12),
-            Text(
-              'Memuat ${_currentChapter.name}...',
-              style: TextStyle(
-                color: isLightBg ? Colors.black87 : Colors.white70,
-              ),
-            ),
-          ],
-        ),
+      return LoadingStateView(
+        message: 'Memuat ${_currentChapter.name}...',
+        foregroundColor: isLightBg ? Colors.black87 : Colors.white70,
       );
     }
 
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(
-                Icons.error_outline,
-                size: 48,
-                color: Colors.redAccent,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                'Gagal memuat halaman: $_error',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: isLightBg ? Colors.black87 : Colors.white,
-                ),
-              ),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: () =>
-                    _loadChapter(_currentChapter, startPage: _currentPage),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Coba Lagi'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorStateView(
+        error: _error!,
+        onRetry: () => _loadChapter(_currentChapter, startPage: _currentPage),
+        foregroundColor: isLightBg ? Colors.black87 : Colors.white,
+        mutedColor: isLightBg ? Colors.black54 : Colors.white70,
       );
     }
 

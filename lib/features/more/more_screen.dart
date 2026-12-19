@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/utils/friendly_error.dart';
 import '../../models/app_settings.dart';
 import '../../providers/app_providers.dart';
 import 'categories_screen.dart';
@@ -282,8 +283,19 @@ class MoreScreen extends ConsumerWidget {
                     );
                   }
                 } catch (e) {
+                  final info = FriendlyError.describe(e);
                   messenger.showSnackBar(
-                    SnackBar(content: Text('Gagal membuat backup: $e')),
+                    SnackBar(
+                      content: Text('Gagal membuat backup: ${info.title}'),
+                      action: SnackBarAction(
+                        label: 'Lihat detail',
+                        onPressed: () => FriendlyError.showDetailDialog(
+                          context,
+                          title: 'Detail Error Backup',
+                          technicalDetail: info.technicalDetail,
+                        ),
+                      ),
+                    ),
                   );
                 }
               },
@@ -318,8 +330,19 @@ class MoreScreen extends ConsumerWidget {
                     );
                   }
                 } catch (e) {
+                  final info = FriendlyError.describe(e);
                   messenger.showSnackBar(
-                    SnackBar(content: Text('Gagal memulihkan backup: $e')),
+                    SnackBar(
+                      content: Text('Gagal memulihkan backup: ${info.title}'),
+                      action: SnackBarAction(
+                        label: 'Lihat detail',
+                        onPressed: () => FriendlyError.showDetailDialog(
+                          context,
+                          title: 'Detail Error Restore',
+                          technicalDetail: info.technicalDetail,
+                        ),
+                      ),
+                    ),
                   );
                 }
               },

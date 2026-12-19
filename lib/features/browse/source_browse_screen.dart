@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
+import '../../core/utils/friendly_error.dart';
 import '../../core/utils/security_guard.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../extensions/engines/local_source.dart';
 import '../../extensions/manga_source.dart';
 import '../../models/enums.dart';
@@ -452,8 +454,19 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
       } catch (e) {
         if (!mounted) return;
         setState(() => _loadingFilters = false);
+        final info = FriendlyError.describe(e);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal memuat filter source: $e')),
+          SnackBar(
+            content: Text('Gagal memuat filter: ${info.title}'),
+            action: SnackBarAction(
+              label: 'Lihat detail',
+              onPressed: () => FriendlyError.showDetailDialog(
+                context,
+                title: 'Detail Error Filter',
+                technicalDetail: info.technicalDetail,
+              ),
+            ),
+          ),
         );
         return;
       }
@@ -812,76 +825,31 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
 
   Widget _buildBody(Set<String> libraryIds) {
     if (_items.isEmpty && _loading) {
-      return const Center(child: CircularProgressIndicator());
+      return LoadingStateView(message: 'Memuat dari ${widget.source.name}...');
     }
     if (_items.isEmpty && _error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.wifi_off_rounded, size: 48),
-              const SizedBox(height: 12),
-              Text(
-                'Gagal memuat dari ${widget.source.name}',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                _error!,
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => _load(reset: true),
-                icon: const Icon(Icons.refresh),
-                label: const Text('Coba Lagi'),
-              ),
-            ],
-          ),
-        ),
+      return ErrorStateView(
+        error: _error!,
+        onRetry: () => _load(reset: true),
       );
     }
     if (_items.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                widget.source.isLocal
-                    ? Icons.folder_open_rounded
-                    : Icons.search_off_rounded,
-                size: 56,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                widget.source.isLocal
-                    ? 'Folder Local Source masih kosong'
-                    : 'Tidak ada hasil ditemukan',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                widget.source.isLocal
-                    ? 'Klik "Impor" di atas, atau letakkan folder komik / file .cbz ke folder Local Source di Settings.'
-                    : 'Coba ubah filter genre/urutan, kata kunci lain, atau ganti tab Populer/Terbaru.',
-                textAlign: TextAlign.center,
-              ),
-              if (_hasActiveFilters) ...[
-                const SizedBox(height: 14),
-                FilledButton.tonal(
-                  onPressed: _resetFilters,
-                  child: const Text('Reset Filter'),
-                ),
-              ],
-            ],
-          ),
-        ),
+      return EmptyStateView(
+        icon: widget.source.isLocal
+            ? Icons.folder_open_rounded
+            : Icons.search_off_rounded,
+        title: widget.source.isLocal
+            ? 'Folder Local Source masih kosong'
+            : 'Tidak ada hasil ditemukan',
+        message: widget.source.isLocal
+            ? 'Impor file .cbz/.zip atau letakkan folder komik di folder Local Source.'
+            : 'Coba ubah filter, kata kunci lain, atau ganti tab Populer/Terbaru.',
+        action: _hasActiveFilters
+            ? FilledButton.tonal(
+                onPressed: _resetFilters,
+                child: const Text('Reset Filter'),
+              )
+            : null,
       );
     }
 

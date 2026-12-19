@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/utils/language_catalog.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../extensions/engines/suwayomi_source.dart';
 import '../../extensions/manga_source.dart';
 import '../../providers/app_providers.dart';
@@ -163,8 +164,11 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
     final cs = Theme.of(context).colorScheme;
 
     return installedAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (err, _) => Center(child: Text('Gagal memuat sources: $err')),
+      loading: () => const LoadingStateView(message: 'Memuat daftar source...'),
+      error: (err, _) => ErrorStateView(
+        error: err,
+        onRetry: () => ref.invalidate(installedExtensionsProvider),
+      ),
       data: (_) {
         final sources = registry.allSources;
         final allOnline = sources.where((s) => !s.isLocal).toList();
@@ -382,41 +386,17 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                 if (visibleGroups.isEmpty && pinnedGroups.isEmpty)
                   Card(
                     margin: EdgeInsets.zero,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 28,
-                      ),
-                      child: Column(
-                        children: [
-                          Icon(
-                            allOnlineGroups.isEmpty
-                                ? Icons.extension_off_outlined
-                                : Icons.translate_rounded,
-                            size: 42,
-                            color: cs.onSurfaceVariant.withValues(alpha: 0.6),
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            allOnlineGroups.isEmpty
-                                ? 'Belum ada extension online aktif'
-                                : 'Tidak ada source yang cocok dengan filter',
-                            style: const TextStyle(fontWeight: FontWeight.w700),
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            allOnlineGroups.isEmpty
-                                ? 'Buka tab Extensions untuk memasang MangaDex atau source dari repo Mihon.'
-                                : 'Ubah filter bahasa atau kata kunci pencarian.',
-                            style: TextStyle(
-                              color: cs.onSurfaceVariant,
-                              fontSize: 13,
-                            ),
-                            textAlign: TextAlign.center,
-                          ),
-                        ],
-                      ),
+                    child: EmptyStateView(
+                      compact: true,
+                      icon: allOnlineGroups.isEmpty
+                          ? Icons.extension_off_outlined
+                          : Icons.translate_rounded,
+                      title: allOnlineGroups.isEmpty
+                          ? 'Belum ada extension online aktif'
+                          : 'Tidak ada source yang cocok',
+                      message: allOnlineGroups.isEmpty
+                          ? 'Buka tab Extensions untuk memasang MangaDex atau source dari repo Mihon.'
+                          : 'Ubah filter bahasa atau kata kunci pencarian.',
                     ),
                   )
                 else

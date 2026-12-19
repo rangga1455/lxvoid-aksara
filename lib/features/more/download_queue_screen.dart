@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/empty_state.dart';
 import '../../models/download_task.dart';
 import '../../providers/app_providers.dart';
 
@@ -32,15 +33,11 @@ class DownloadQueueScreen extends ConsumerWidget {
         ],
       ),
       body: state.tasks.isEmpty
-          ? const Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.download_done_rounded, size: 56),
-                  SizedBox(height: 12),
-                  Text('Antrean unduhan kosong'),
-                ],
-              ),
+          ? const EmptyStateView(
+              icon: Icons.download_done_rounded,
+              title: 'Antrean unduhan kosong',
+              message:
+                  'Chapter yang kamu unduh dari halaman detail komik akan diproses di sini.',
             )
           : ListView.separated(
               padding: const EdgeInsets.only(bottom: 24),

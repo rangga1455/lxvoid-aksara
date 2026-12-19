@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../models/history_entry.dart';
 import '../../providers/app_providers.dart';
 import '../detail/manga_detail_screen.dart';
@@ -56,8 +57,11 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
         ],
       ),
       body: historyAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Error: $err')),
+        loading: () => const LoadingStateView(message: 'Memuat riwayat...'),
+        error: (err, _) => ErrorStateView(
+          error: err,
+          onRetry: () => ref.invalidate(historyProvider),
+        ),
         data: (entries) {
           final q = _query.trim().toLowerCase();
           final filtered = q.isEmpty
@@ -71,27 +75,23 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
                   .toList();
 
           if (filtered.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.history_rounded,
-                    size: 64,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurfaceVariant
-                        .withValues(alpha: 0.5),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    q.isEmpty
-                        ? 'Belum ada riwayat baca'
-                        : 'Tidak ditemukan di riwayat',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ],
-              ),
+            return EmptyStateView(
+              icon: q.isEmpty ? Icons.history_rounded : Icons.search_off_rounded,
+              title: q.isEmpty
+                  ? 'Belum ada riwayat baca'
+                  : 'Tidak ditemukan di riwayat',
+              message: q.isEmpty
+                  ? 'Chapter yang baru kamu baca akan muncul otomatis di sini.'
+                  : 'Coba kata kunci lain atau hapus pencarian.',
+              action: q.isNotEmpty
+                  ? FilledButton.tonal(
+                      onPressed: () => setState(() {
+                        _searching = false;
+                        _query = '';
+                      }),
+                      child: const Text('Hapus Pencarian'),
+                    )
+                  : null,
             );
           }
 

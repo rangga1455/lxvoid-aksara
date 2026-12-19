@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../models/history_entry.dart';
 import '../../providers/app_providers.dart';
 import '../detail/manga_detail_screen.dart';
@@ -49,36 +50,24 @@ class UpdatesScreen extends ConsumerWidget {
         ],
       ),
       body: updatesAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(child: Text('Error: $err')),
+        loading: () => const LoadingStateView(message: 'Memuat pembaruan...'),
+        error: (err, _) => ErrorStateView(
+          error: err,
+          onRetry: () => ref.invalidate(updatesProvider),
+        ),
         data: (entries) {
           if (entries.isEmpty) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.new_releases_outlined,
-                      size: 64,
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurfaceVariant
-                          .withValues(alpha: 0.5),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Belum ada pembaruan chapter',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    const Text(
-                      'Tambahkan komik ke Library lalu tekan tombol refresh untuk memeriksa chapter terbaru.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
+            return EmptyStateView(
+              icon: Icons.new_releases_outlined,
+              title: 'Belum ada pembaruan chapter',
+              message:
+                  'Tambahkan komik ke Library lalu periksa pembaruan untuk melihat chapter terbaru.',
+              action: FilledButton.tonalIcon(
+                onPressed: updateProgress.isRunning
+                    ? null
+                    : () => ref.read(libraryUpdateProvider.notifier).runUpdate(),
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Periksa Sekarang'),
               ),
             );
           }

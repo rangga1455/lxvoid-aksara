@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/widgets/empty_state.dart';
 import '../../models/app_settings.dart';
 import '../../models/category.dart';
 import '../../models/chapter.dart';
@@ -38,6 +39,21 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   List<Manga> _visibleManga = const [];
 
   bool get _selectionMode => _selectMode || _selectedIds.isNotEmpty;
+
+  int get _activeFilterCount =>
+      (_filterUnread ? 1 : 0) +
+      (_filterDownloaded ? 1 : 0) +
+      (_filterCompleted ? 1 : 0) +
+      (_filterStarted ? 1 : 0);
+
+  void _resetFilters() {
+    setState(() {
+      _filterUnread = false;
+      _filterDownloaded = false;
+      _filterCompleted = false;
+      _filterStarted = false;
+    });
+  }
 
   void _toggleSelection(Manga manga) {
     setState(() {
@@ -142,10 +158,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           IconButton(
             tooltip: 'Filter, Sortir & Tampilan',
             icon: Badge(
-              isLabelVisible: _filterUnread ||
-                  _filterDownloaded ||
-                  _filterCompleted ||
-                  _filterStarted,
+              isLabelVisible: _activeFilterCount > 0,
+              label: Text('$_activeFilterCount'),
               child: const Icon(Icons.filter_list),
             ),
             onPressed: () => _showFilterSortSheet(context, settings),
@@ -223,10 +237,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 },
               ),
             ),
-          if (_filterUnread ||
-              _filterDownloaded ||
-              _filterCompleted ||
-              _filterStarted)
+          if (_activeFilterCount > 0 && MediaQuery.sizeOf(context).width >= 600)
             SizedBox(
               height: 38,
               child: ListView(
@@ -275,12 +286,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                     label: const Text('Reset Filter',
                         style: TextStyle(fontSize: 12)),
                     visualDensity: VisualDensity.compact,
-                    onPressed: () => setState(() {
-                      _filterUnread = false;
-                      _filterDownloaded = false;
-                      _filterCompleted = false;
-                      _filterStarted = false;
-                    }),
+                    onPressed: _resetFilters,
                   ),
                 ],
               ),
@@ -288,8 +294,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           const Divider(height: 1),
           Expanded(
             child: libraryAsync.when(
-              loading: () => const Center(child: CircularProgressIndicator()),
-              error: (err, _) => Center(child: Text('Error memuat library: $err')),
+              loading: () => const LoadingStateView(message: 'Memuat Library...'),
+              error: (err, _) => ErrorStateView(
+                error: err,
+                onRetry: () => ref.invalidate(libraryProvider),
+              ),
               data: (allManga) {
                 final filtered = _applyFiltersAndSort(
                   allManga,
@@ -431,48 +440,28 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   Widget _buildEmptyState(BuildContext context, {required bool hasAnyManga}) {
-    final cs = Theme.of(context).colorScheme;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              hasAnyManga
-                  ? Icons.filter_alt_off_outlined
-                  : Icons.collections_bookmark_outlined,
-              size: 64,
-              color: cs.onSurfaceVariant.withValues(alpha: 0.5),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              hasAnyManga
-                  ? 'Tidak ada judul yang cocok dengan filter.'
-                  : 'Library kamu masih kosong',
-              style: Theme.of(context).textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 6),
-            Text(
-              hasAnyManga
-                  ? 'Coba ubah filter atau kata kunci pencarian.'
-                  : 'Jelajahi komik dari MangaDex, Local Source, atau pasang extension di tab Browse.',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 16),
-            if (!hasAnyManga && widget.onJumpToBrowse != null)
-              FilledButton.icon(
-                onPressed: widget.onJumpToBrowse,
-                icon: const Icon(Icons.explore_outlined),
-                label: const Text('Buka Browse'),
-              ),
-          ],
-        ),
-      ),
+    return EmptyStateView(
+      icon: hasAnyManga
+          ? Icons.filter_alt_off_outlined
+          : Icons.collections_bookmark_outlined,
+      title: hasAnyManga
+          ? 'Tidak ada judul yang cocok'
+          : 'Library kamu masih kosong',
+      message: hasAnyManga
+          ? 'Coba ubah filter atau kata kunci pencarian.'
+          : 'Jelajahi komik dari MangaDex, Local Source, atau pasang extension di tab Browse.',
+      action: hasAnyManga && _activeFilterCount > 0
+          ? FilledButton.tonal(
+              onPressed: _resetFilters,
+              child: const Text('Reset Filter'),
+            )
+          : (!hasAnyManga && widget.onJumpToBrowse != null
+              ? FilledButton.icon(
+                  onPressed: widget.onJumpToBrowse,
+                  icon: const Icon(Icons.explore_outlined),
+                  label: const Text('Buka Browse'),
+                )
+              : null),
     );
   }
 
@@ -750,8 +739,22 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Filter', style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 8),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text('Filter',
+                            style: Theme.of(context).textTheme.titleSmall),
+                        if (_activeFilterCount > 0)
+                          TextButton(
+                            onPressed: () {
+                              _resetFilters();
+                              setSheetState(() {});
+                            },
+                            child: const Text('Reset'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
                     Wrap(
                       spacing: 8,
                       runSpacing: 6,

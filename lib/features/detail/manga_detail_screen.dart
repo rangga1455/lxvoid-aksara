@@ -11,6 +11,7 @@ import '../../core/utils/formatters.dart';
 import '../../core/utils/language_catalog.dart';
 import '../../core/utils/manga_metadata_parser.dart';
 import '../../core/utils/security_guard.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/universal_image.dart';
 import '../../extensions/engines/local_source.dart';
 import '../../extensions/manga_source.dart';
@@ -1928,22 +1929,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       return [
         SliverFillRemaining(
           hasScrollBody: false,
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text('Gagal memuat chapter: $_error',
-                      textAlign: TextAlign.center),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: _refreshFromSource,
-                    child: const Text('Coba Lagi'),
-                  ),
-                ],
-              ),
-            ),
+          child: ErrorStateView(
+            error: _error!,
+            compact: true,
+            onRetry: _refreshFromSource,
           ),
         ),
       ];
@@ -2114,26 +2103,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         else if (_previewPagesError != null)
           SliverFillRemaining(
             hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Gagal memuat halaman: $_previewPagesError',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 10),
-                    FilledButton.tonalIcon(
-                      onPressed: () =>
-                          _loadPreviewPagesFor(activeChapter, force: true),
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: const Text('Coba Lagi'),
-                    ),
-                  ],
-                ),
-              ),
+            child: ErrorStateView(
+              error: _previewPagesError!,
+              compact: true,
+              onRetry: () => _loadPreviewPagesFor(activeChapter, force: true),
             ),
           )
         else if (pages == null || pages.isEmpty)

@@ -331,209 +331,303 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     SettingsNotifier notifier,
   ) {
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
       children: [
-        _sectionHeader(context, 'Mode Membaca & Tampilan'),
-        ListTile(
-          leading: const Icon(Icons.chrome_reader_mode_outlined),
-          title: const Text('Mode Baca Default'),
-          subtitle: Text(settings.defaultReaderMode.label),
-          onTap: () => _showChoiceDialog<ReaderMode>(
-            context: context,
-            title: 'Mode Baca Default',
-            options: ReaderMode.values,
-            current: settings.defaultReaderMode,
-            labelOf: (e) => e.label,
-            onSelected: (opt) => notifier
-                .updateSettings((s) => s.copyWith(defaultReaderMode: opt)),
-          ),
-        ),
-        ListTile(
-          leading: const Icon(Icons.format_color_fill_outlined),
-          title: const Text('Warna Latar Reader'),
-          subtitle: Text(settings.readerBgOption.label),
-          onTap: () => _showChoiceDialog<ReaderBgOption>(
-            context: context,
-            title: 'Warna Latar Reader',
-            options: ReaderBgOption.values,
-            current: settings.readerBgOption,
-            labelOf: (e) => e.label,
-            onSelected: (opt) =>
-                notifier.updateSettings((s) => s.copyWith(readerBgOption: opt)),
-          ),
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.numbers_rounded),
-          title: const Text('Tampilkan Nomor Halaman'),
-          subtitle: const Text('Indikator kecil di bagian bawah saat membaca'),
-          value: settings.showPageNumber,
-          onChanged: (v) =>
-              notifier.updateSettings((s) => s.copyWith(showPageNumber: v)),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        _readerGroupCard(
+          context,
+          icon: Icons.chrome_reader_mode_outlined,
+          title: 'Mode Baca & Tampilan',
+          subtitle:
+              '${settings.defaultReaderMode.label} • ${settings.readerBgOption.label}',
+          initiallyExpanded: true,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.chrome_reader_mode_outlined),
+              title: const Text('Mode Baca Default'),
+              subtitle: Text(settings.defaultReaderMode.label),
+              onTap: () => _showChoiceDialog<ReaderMode>(
+                context: context,
+                title: 'Mode Baca Default',
+                options: ReaderMode.values,
+                current: settings.defaultReaderMode,
+                labelOf: (e) => e.label,
+                onSelected: (opt) => notifier.updateSettings(
+                  (s) => s.copyWith(defaultReaderMode: opt),
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.format_color_fill_outlined),
+              title: const Text('Warna Latar Reader'),
+              subtitle: Text(settings.readerBgOption.label),
+              onTap: () => _showChoiceDialog<ReaderBgOption>(
+                context: context,
+                title: 'Warna Latar Reader',
+                options: ReaderBgOption.values,
+                current: settings.readerBgOption,
+                labelOf: (e) => e.label,
+                onSelected: (opt) => notifier.updateSettings(
+                  (s) => s.copyWith(readerBgOption: opt),
+                ),
+              ),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.numbers_rounded),
+              title: const Text('Tampilkan Nomor Halaman'),
+              subtitle: const Text(
+                'Indikator kecil di bagian bawah saat membaca',
+              ),
+              value: settings.showPageNumber,
+              onChanged: (v) =>
+                  notifier.updateSettings((s) => s.copyWith(showPageNumber: v)),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Lebar Maksimal Webtoon (Desktop/Tablet)'),
-                  Text(
-                    settings.webtoonMaxWidthPx <= 0
-                        ? 'Penuh'
-                        : '${settings.webtoonMaxWidthPx} px',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.bold,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Flexible(
+                        child: Text('Lebar Maksimal Webtoon (Desktop/Tablet)'),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        settings.webtoonMaxWidthPx <= 0
+                            ? 'Penuh'
+                            : '${settings.webtoonMaxWidthPx} px',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: settings.webtoonMaxWidthPx
+                        .clamp(600, 1400)
+                        .toDouble(),
+                    min: 600,
+                    max: 1400,
+                    divisions: 16,
+                    label: '${settings.webtoonMaxWidthPx} px',
+                    onChanged: (v) => notifier.updateSettings(
+                      (s) => s.copyWith(webtoonMaxWidthPx: v.round()),
                     ),
                   ),
                 ],
               ),
-              Slider(
-                value: settings.webtoonMaxWidthPx
-                    .clamp(600, 1400)
-                    .toDouble(),
-                min: 600,
-                max: 1400,
-                divisions: 16,
-                label: '${settings.webtoonMaxWidthPx} px',
-                onChanged: (v) => notifier.updateSettings(
-                  (s) => s.copyWith(webtoonMaxWidthPx: v.round()),
-                ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _readerGroupCard(
+          context,
+          icon: Icons.touch_app_outlined,
+          title: 'Navigasi & Pramuatan',
+          subtitle:
+              '${settings.tapNavigationEnabled ? 'Tap Zone aktif' : 'Tap Zone mati'} • Preload ${settings.preloadPagesAhead} hal',
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.touch_app_outlined),
+              title: const Text('Navigasi Tap Zone (Mode Halaman)'),
+              subtitle: const Text(
+                'Ketuk sisi kiri/kanan layar untuk pindah halaman',
               ),
-            ],
-          ),
-        ),
-        const Divider(),
-        _sectionHeader(context, 'Navigasi & Performa Reader'),
-        SwitchListTile(
-          secondary: const Icon(Icons.touch_app_outlined),
-          title: const Text('Navigasi Tap Zone (Mode Halaman)'),
-          subtitle: const Text('Ketuk sisi kiri/kanan layar untuk pindah halaman'),
-          value: settings.tapNavigationEnabled,
-          onChanged: (v) => notifier
-              .updateSettings((s) => s.copyWith(tapNavigationEnabled: v)),
-        ),
-        SwitchListTile(
-          secondary: const Icon(Icons.swap_horiz_rounded),
-          title: const Text('Balik Arah Tap Kiri/Kanan'),
-          subtitle: const Text('Tukar fungsi area ketuk kiri dan kanan'),
-          value: settings.invertTapNavigation,
-          onChanged: settings.tapNavigationEnabled
-              ? (v) => notifier
-                  .updateSettings((s) => s.copyWith(invertTapNavigation: v))
-              : null,
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              value: settings.tapNavigationEnabled,
+              onChanged: (v) => notifier.updateSettings(
+                (s) => s.copyWith(tapNavigationEnabled: v),
+              ),
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.swap_horiz_rounded),
+              title: const Text('Balik Arah Tap Kiri/Kanan'),
+              subtitle: const Text('Tukar fungsi area ketuk kiri dan kanan'),
+              value: settings.invertTapNavigation,
+              onChanged: settings.tapNavigationEnabled
+                  ? (v) => notifier.updateSettings(
+                        (s) => s.copyWith(invertTapNavigation: v),
+                      )
+                  : null,
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('Pramuatan Halaman di Depan (Preload)'),
-                  Text(
-                    '${settings.preloadPagesAhead} halaman',
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.primary,
-                      fontWeight: FontWeight.bold,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Flexible(
+                        child: Text('Pramuatan Halaman di Depan (Preload)'),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${settings.preloadPagesAhead} halaman',
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.primary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  Slider(
+                    value: settings.preloadPagesAhead.toDouble(),
+                    min: 1,
+                    max: 5,
+                    divisions: 4,
+                    label: '${settings.preloadPagesAhead} hal',
+                    onChanged: (v) => notifier.updateSettings(
+                      (s) => s.copyWith(preloadPagesAhead: v.round()),
                     ),
+                  ),
+                  Text(
+                    'Nilai lebih kecil (1–2) lebih hemat RAM & kuota.',
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
               ),
-              Slider(
-                value: settings.preloadPagesAhead.toDouble(),
-                min: 1,
-                max: 5,
-                divisions: 4,
-                label: '${settings.preloadPagesAhead} hal',
-                onChanged: (v) => notifier.updateSettings(
-                  (s) => s.copyWith(preloadPagesAhead: v.round()),
-                ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        _readerGroupCard(
+          context,
+          icon: Icons.wb_twilight_rounded,
+          title: 'Transisi, Auto-Scroll & Filter Malam',
+          subtitle:
+              'Auto-Scroll Kec. ${settings.autoScrollSpeed} • Redup ${settings.readerDimPercent}%',
+          children: [
+            SwitchListTile(
+              secondary: const Icon(Icons.auto_stories_outlined),
+              title: const Text('Kartu Transisi Chapter'),
+              subtitle: const Text(
+                'Tampilkan "Selesai Ch. X → Lanjut Ch. Y" di awal/akhir chapter',
               ),
-              Text(
-                'Nilai lebih kecil (1–2) lebih hemat RAM & kuota.',
-                style: Theme.of(context).textTheme.bodySmall,
+              value: settings.showChapterTransition,
+              onChanged: (v) => notifier.updateSettings(
+                (s) => s.copyWith(showChapterTransition: v),
               ),
-            ],
-          ),
-        ),
-        const Divider(),
-        _sectionHeader(context, 'Transisi, Auto-Scroll & Filter Malam'),
-        SwitchListTile(
-          secondary: const Icon(Icons.auto_stories_outlined),
-          title: const Text('Kartu Transisi Chapter'),
-          subtitle: const Text(
-            'Tampilkan "Selesai Ch. X → Lanjut Ch. Y" di awal/akhir chapter',
-          ),
-          value: settings.showChapterTransition,
-          onChanged: (v) => notifier
-              .updateSettings((s) => s.copyWith(showChapterTransition: v)),
-        ),
-        _readerPercentSlider(
-          context,
-          title: 'Kecepatan Auto-Scroll Webtoon',
-          valueLabel: 'Kec. ${settings.autoScrollSpeed}',
-          value: settings.autoScrollSpeed,
-          min: 1,
-          max: 10,
-          onChanged: (v) =>
-              notifier.updateSettings((s) => s.copyWith(autoScrollSpeed: v)),
-        ),
-        _readerPercentSlider(
-          context,
-          title: 'Redup Malam (Dimmer)',
-          valueLabel: '${settings.readerDimPercent}%',
-          value: settings.readerDimPercent,
-          min: 0,
-          max: 80,
-          onChanged: (v) =>
-              notifier.updateSettings((s) => s.copyWith(readerDimPercent: v)),
-        ),
-        _readerPercentSlider(
-          context,
-          title: 'Filter Warna Hangat (Blue-Light)',
-          valueLabel: '${settings.readerTintPercent}%',
-          value: settings.readerTintPercent,
-          min: 0,
-          max: 100,
-          onChanged: (v) =>
-              notifier.updateSettings((s) => s.copyWith(readerTintPercent: v)),
+            ),
+            _readerPercentSlider(
+              context,
+              title: 'Kecepatan Auto-Scroll Webtoon',
+              valueLabel: 'Kec. ${settings.autoScrollSpeed}',
+              value: settings.autoScrollSpeed,
+              min: 1,
+              max: 10,
+              onChanged: (v) => notifier
+                  .updateSettings((s) => s.copyWith(autoScrollSpeed: v)),
+            ),
+            _readerPercentSlider(
+              context,
+              title: 'Redup Malam (Dimmer)',
+              valueLabel: '${settings.readerDimPercent}%',
+              value: settings.readerDimPercent,
+              min: 0,
+              max: 80,
+              onChanged: (v) => notifier
+                  .updateSettings((s) => s.copyWith(readerDimPercent: v)),
+            ),
+            _readerPercentSlider(
+              context,
+              title: 'Filter Warna Hangat (Blue-Light)',
+              valueLabel: '${settings.readerTintPercent}%',
+              value: settings.readerTintPercent,
+              min: 0,
+              max: 100,
+              onChanged: (v) => notifier
+                  .updateSettings((s) => s.copyWith(readerTintPercent: v)),
+            ),
+          ],
         ),
         if (Platform.isAndroid) ...[
-          const Divider(),
-          _sectionHeader(context, 'Kontrol Android'),
-          SwitchListTile(
-            secondary: const Icon(Icons.volume_up_outlined),
-            title: const Text('Ganti Halaman dengan Tombol Volume'),
-            subtitle: const Text('Volume bawah = berikutnya, atas = sebelumnya'),
-            value: settings.volumeKeyNavigation,
-            onChanged: (v) => notifier
-                .updateSettings((s) => s.copyWith(volumeKeyNavigation: v)),
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.swap_vert_rounded),
-            title: const Text('Balik Arah Tombol Volume'),
-            value: settings.invertVolumeKeys,
-            onChanged: settings.volumeKeyNavigation
-                ? (v) => notifier
-                    .updateSettings((s) => s.copyWith(invertVolumeKeys: v))
-                : null,
-          ),
-          SwitchListTile(
-            secondary: const Icon(Icons.fullscreen_rounded),
-            title: const Text('Layar Penuh (Immersive)'),
-            subtitle: const Text(
-              'Sembunyikan status bar & navigasi saat HUD reader disembunyikan',
-            ),
-            value: settings.immersiveReader,
-            onChanged: (v) =>
-                notifier.updateSettings((s) => s.copyWith(immersiveReader: v)),
+          const SizedBox(height: 10),
+          _readerGroupCard(
+            context,
+            icon: Icons.phone_android_rounded,
+            title: 'Kontrol Android',
+            subtitle:
+                '${settings.volumeKeyNavigation ? 'Tombol Volume aktif' : 'Tombol Volume mati'} • ${settings.immersiveReader ? 'Immersive aktif' : 'Immersive mati'}',
+            children: [
+              SwitchListTile(
+                secondary: const Icon(Icons.volume_up_outlined),
+                title: const Text('Ganti Halaman dengan Tombol Volume'),
+                subtitle: const Text(
+                  'Volume bawah = berikutnya, atas = sebelumnya',
+                ),
+                value: settings.volumeKeyNavigation,
+                onChanged: (v) => notifier.updateSettings(
+                  (s) => s.copyWith(volumeKeyNavigation: v),
+                ),
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.swap_vert_rounded),
+                title: const Text('Balik Arah Tombol Volume'),
+                value: settings.invertVolumeKeys,
+                onChanged: settings.volumeKeyNavigation
+                    ? (v) => notifier.updateSettings(
+                          (s) => s.copyWith(invertVolumeKeys: v),
+                        )
+                    : null,
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.fullscreen_rounded),
+                title: const Text('Layar Penuh (Immersive)'),
+                subtitle: const Text(
+                  'Sembunyikan status bar & navigasi saat HUD reader disembunyikan',
+                ),
+                value: settings.immersiveReader,
+                onChanged: (v) => notifier.updateSettings(
+                  (s) => s.copyWith(immersiveReader: v),
+                ),
+              ),
+            ],
           ),
         ],
       ],
+    );
+  }
+
+  Widget _readerGroupCard(
+    BuildContext context, {
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required List<Widget> children,
+    bool initiallyExpanded = false,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Material(
+      color: cs.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.35)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          initiallyExpanded: initiallyExpanded,
+          leading: Icon(icon, color: cs.primary),
+          title: Text(
+            title,
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5),
+          ),
+          subtitle: Text(
+            subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          ),
+          childrenPadding: const EdgeInsets.only(bottom: 8),
+          children: [
+            const Divider(height: 1),
+            ...children,
+          ],
+        ),
+      ),
     );
   }
 

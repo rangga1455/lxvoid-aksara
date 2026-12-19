@@ -5,7 +5,9 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/utils/friendly_error.dart';
 import '../../core/utils/language_catalog.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../extensions/extension_manager.dart';
 import '../../models/extension_models.dart';
 import '../../providers/app_providers.dart';
@@ -260,23 +262,15 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                     // 3. Tersedia (per repo)
                     if (_selectedRepoUrl != _repoLocalImport)
                       availableAsync.when(
-                        loading: () => const Padding(
-                          padding: EdgeInsets.all(28),
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                CircularProgressIndicator(),
-                                SizedBox(height: 12),
-                                Text('Memuat daftar ekstensi dari repository...'),
-                              ],
-                            ),
-                          ),
+                        loading: () => const LoadingStateView(
+                          message: 'Memuat daftar ekstensi dari repository...',
                         ),
                         error: (err, _) => Card(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text('Gagal memuat repo: $err'),
+                          child: ErrorStateView(
+                            error: err,
+                            compact: true,
+                            onRetry: () => ref
+                                .invalidate(availableRepoExtensionsProvider),
                           ),
                         ),
                         data: (repoResults) => _buildAvailableByRepo(
@@ -1008,6 +1002,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
 
     for (final result in activeResults) {
       if (result.error != null) {
+        final errInfo = FriendlyError.describe(result.error!);
         sections.add(
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -1019,22 +1014,36 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                   .withValues(alpha: 0.4),
               child: ListTile(
                 leading: Icon(
-                  Icons.warning_amber_rounded,
+                  errInfo.icon,
                   color: Theme.of(context).colorScheme.error,
                 ),
                 title: Text(
                   result.repo.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(result.error!),
+                subtitle: Text(
+                  '${errInfo.title}. ${errInfo.message}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                trailing: result.repo.isBuiltin
-                    ? null
-                    : IconButton(
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Lihat detail',
+                      icon: const Icon(Icons.info_outline_rounded, size: 20),
+                      onPressed: () => FriendlyError.showDetailDialog(
+                        context,
+                        title: 'Detail Error • ${result.repo.shortDisplayName}',
+                        technicalDetail: errInfo.technicalDetail,
+                      ),
+                    ),
+                    if (!result.repo.isBuiltin)
+                      IconButton(
                         tooltip: 'Hapus Repo ini',
-                        icon: const Icon(Icons.delete_outline),
+                        icon: const Icon(Icons.delete_outline, size: 20),
                         onPressed: () {
                           if (_selectedRepoUrl == result.repo.url) {
                             setState(() => _selectedRepoUrl = _repoAll);
@@ -1044,6 +1053,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                               .deleteRepo(result.repo.id);
                         },
                       ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1180,35 +1191,14 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     if (sections.isEmpty) {
       return Card(
         margin: const EdgeInsets.only(top: 6),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
-          child: Column(
-            children: [
-              Icon(
-                Icons.filter_alt_off_outlined,
-                size: 42,
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurfaceVariant
-                    .withValues(alpha: 0.6),
-              ),
-              const SizedBox(height: 10),
-              const Text(
-                'Tidak ada ekstensi yang cocok',
-                style: TextStyle(fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                'Coba ubah filter bahasa, aktifkan 18+, atau periksa kata kunci pencarian.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (enabledLanguages.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                FilledButton.tonal(
+        child: EmptyStateView(
+          compact: true,
+          icon: Icons.filter_alt_off_outlined,
+          title: 'Tidak ada ekstensi yang cocok',
+          message:
+              'Coba ubah filter bahasa, aktifkan 18+, atau periksa kata kunci pencarian.',
+          action: enabledLanguages.isNotEmpty
+              ? FilledButton.tonal(
                   onPressed: () {
                     ref.read(settingsProvider.notifier).updateSettings(
                           (s) =>
@@ -1216,10 +1206,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                         );
                   },
                   child: const Text('Tampilkan Semua Bahasa'),
-                ),
-              ],
-            ],
-          ),
+                )
+              : null,
         ),
       );
     }
@@ -1370,8 +1358,19 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       );
     } catch (e) {
       if (!mounted) return;
+      final info = FriendlyError.describe(e);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memasang ${manifest.name}: $e')),
+        SnackBar(
+          content: Text('Gagal memasang ${manifest.name}: ${info.title}'),
+          action: SnackBarAction(
+            label: 'Lihat detail',
+            onPressed: () => FriendlyError.showDetailDialog(
+              context,
+              title: 'Detail Error Pemasangan',
+              technicalDetail: info.technicalDetail,
+            ),
+          ),
+        ),
       );
     } finally {
       if (mounted) {
@@ -1642,8 +1641,19 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       );
     } catch (e) {
       if (!mounted) return;
+      final info = FriendlyError.describe(e);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal impor extension: $e')),
+        SnackBar(
+          content: Text('Gagal impor extension: ${info.title}'),
+          action: SnackBarAction(
+            label: 'Lihat detail',
+            onPressed: () => FriendlyError.showDetailDialog(
+              context,
+              title: 'Detail Error Impor',
+              technicalDetail: info.technicalDetail,
+            ),
+          ),
+        ),
       );
     }
   }

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/utils/formatters.dart';
+import '../../core/widgets/empty_state.dart';
 import '../../models/enums.dart';
 import '../../models/reading_stats.dart';
 import '../../providers/app_providers.dart';
@@ -27,8 +28,11 @@ class StatsScreen extends ConsumerWidget {
         ],
       ),
       body: statsAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => Center(child: Text('Gagal memuat statistik: $e')),
+        loading: () => const LoadingStateView(message: 'Menghitung statistik...'),
+        error: (e, _) => ErrorStateView(
+          error: e,
+          onRetry: () => ref.invalidate(readingStatsProvider),
+        ),
         data: (stats) => Align(
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
@@ -46,27 +50,15 @@ class StatsScreen extends ConsumerWidget {
   }
 
   Widget _buildEmpty(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     return ListView(
-      padding: const EdgeInsets.all(32),
-      children: [
-        const SizedBox(height: 40),
-        Icon(
-          Icons.insights_rounded,
-          size: 64,
-          color: cs.onSurfaceVariant.withValues(alpha: 0.5),
-        ),
-        const SizedBox(height: 12),
-        Text(
-          'Belum ada data statistik',
-          textAlign: TextAlign.center,
-          style: Theme.of(context).textTheme.titleMedium,
-        ),
-        const SizedBox(height: 6),
-        Text(
-          'Tambahkan komik ke Library dan mulai membaca untuk melihat statistikmu.',
-          textAlign: TextAlign.center,
-          style: TextStyle(color: cs.onSurfaceVariant),
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: const [
+        SizedBox(height: 64),
+        EmptyStateView(
+          icon: Icons.insights_rounded,
+          title: 'Belum ada data statistik',
+          message:
+              'Tambahkan komik ke Library dan mulai membaca untuk melihat statistikmu.',
         ),
       ],
     );
