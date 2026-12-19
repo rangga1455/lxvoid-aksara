@@ -41,18 +41,22 @@ Butuh **Android 7.0** atau lebih baru. Setelah terpasang, aplikasi memberi tahu 
 
 ### Mencari komik
 - **Extension Mihon (`.apk`) langsung di Android**, tanpa PC atau server. Kompatibel dengan repo populer berbasis `extensions-lib` 1.4 dan 1.6.
-- **Global Search** di semua source sekaligus, dengan filter **genre** (sertakan/kecualikan), **status**, dan **bahasa**.
-- **Sumber Lain**: dari detail komik, lihat komik yang sama di semua source beserta jumlah chapter dan chapter terbarunya, lalu pindahkan Library ke source yang paling lengkap.
+- **Cari di semua sumber** sekaligus langsung dari tab Jelajah, dengan filter **genre** (sertakan/kecualikan), **status**, dan **bahasa**.
+- **Sumber Lain**: dari detail komik, lihat komik yang sama di semua sumber beserta jumlah chapter dan chapter terbarunya, lalu pindahkan ke sumber yang paling lengkap. Komik yang chapternya kosong langsung menawarkan pencarian ini.
+- Panduan **Mulai di sini** untuk pengguna baru.
 - **Pin source** favorit dan atur preferensi tiap extension.
 - **Local Source**: baca folder, `.cbz`, dan `.zip` dari penyimpanan sendiri.
 
 ### Koleksi
-- **Library** dengan kategori, filter, sortir, dan tampilan grid/list. Tekan lama untuk memilih banyak komik sekaligus.
-- **Updates** chapter baru, dengan pengecekan otomatis di latar belakang (6/12/24 jam, opsi khusus Wi-Fi atau saat mengisi daya).
-- **History** dengan tombol lanjut baca, plus **Mode Incognito**.
+- **Koleksi** dengan kategori, filter, sortir, dan tampilan grid/list. Tekan lama untuk memilih banyak komik sekaligus.
+- **Update** chapter baru, dengan pengecekan otomatis di latar belakang (6/12/24 jam, opsi khusus Wi-Fi atau saat mengisi daya).
+- **Riwayat** dengan tombol lanjut baca, plus **Mode Incognito**.
 - **Statistik baca**: chapter dibaca, komik selesai, progres, status koleksi, dan genre favorit.
 - **Unduhan offline** dengan antrean, bisa disimpan sebagai `.cbz`.
 - **Backup & restore** `.json`, bisa dipindah antara Android dan Windows.
+
+### Bahasa
+- Tampilan aplikasi tersedia dalam **Bahasa Indonesia** dan **English**, bisa diganti kapan saja dari **Lainnya → Bahasa / Language**.
 
 ### Jaringan & privasi
 - **DNS over HTTPS** multi-provider (Cloudflare, Google, Quad9, AdGuard) dengan fallback otomatis. Tidak perlu mengatur Private DNS di HP.

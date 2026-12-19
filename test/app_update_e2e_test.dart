@@ -31,7 +31,7 @@ void main() {
             await req.response.close();
             return;
           }
-          final tag = mode == 'same' ? 'v1.1.0' : 'v1.2.0';
+          final tag = mode == 'same' ? 'v1.2.0' : 'v1.3.0';
           final base = 'http://127.0.0.1:${server.port}';
           req.response.statusCode = 200;
           req.response.headers.contentType = ContentType.json;
@@ -97,24 +97,24 @@ void main() {
       mode = '404';
       final res = await buildService().checkForUpdate();
       expect(res.status, AppUpdateCheckStatus.noPublicReleaseYet);
-      expect(res.currentVersion, '1.1.0');
+      expect(res.currentVersion, '1.2.0');
     });
 
     test('reports upToDate when latest release matches current version', () async {
       mode = 'same';
       final res = await buildService().checkForUpdate();
       expect(res.status, AppUpdateCheckStatus.upToDate);
-      expect(res.release?.version, '1.1.0');
+      expect(res.release?.version, '1.2.0');
     });
 
-    test('detects v1.2.0 update, downloads APK with progress, and cleans stale APKs', () async {
+    test('detects v1.3.0 update, downloads APK with progress, and cleans stale APKs', () async {
       mode = 'update';
       final svc = buildService();
       final res = await svc.checkForUpdate();
 
       expect(res.status, AppUpdateCheckStatus.updateAvailable);
       expect(res.release, isNotNull);
-      expect(res.release!.version, '1.2.0');
+      expect(res.release!.version, '1.3.0');
       expect(res.release!.changelog, contains('Hitomi'));
       expect(res.release!.preferredApk, isNotNull);
 
@@ -150,22 +150,22 @@ void main() {
     testWidgets('renders changelog, version transition, and persists skipped version',
         (WidgetTester tester) async {
       const release = AppReleaseInfo(
-        tagName: 'v1.1.0',
-        version: '1.1.0',
-        name: 'Lxvoid Aksara v1.1.0',
+        tagName: 'v1.2.0',
+        version: '1.2.0',
+        name: 'Lxvoid Aksara v1.2.0',
         changelog: '- Auto-update aktif\n- Perbaikan Hitomi AVIF',
-        htmlUrl: 'https://github.com/rangga1455/lxvoid-aksara/releases/tag/v1.1.0',
+        htmlUrl: 'https://github.com/rangga1455/lxvoid-aksara/releases/tag/v1.2.0',
         publishedAt: '2026-12-19T10:00:00Z',
         assets: [
           AppReleaseAsset(
-            name: 'Lxvoid-Aksara-v1.1.0-arm64-v8a-release.apk',
-            downloadUrl: 'https://example.com/v1.1.0.apk',
+            name: 'Lxvoid-Aksara-v1.2.0-arm64-v8a-release.apk',
+            downloadUrl: 'https://example.com/v1.2.0.apk',
             sizeBytes: 34 * 1024 * 1024,
           ),
         ],
         preferredApk: AppReleaseAsset(
-          name: 'Lxvoid-Aksara-v1.1.0-arm64-v8a-release.apk',
-          downloadUrl: 'https://example.com/v1.1.0.apk',
+          name: 'Lxvoid-Aksara-v1.2.0-arm64-v8a-release.apk',
+          downloadUrl: 'https://example.com/v1.2.0.apk',
           sizeBytes: 34 * 1024 * 1024,
         ),
       );
@@ -184,7 +184,7 @@ void main() {
                       onPressed: () => showAppUpdateDialog(
                         context,
                         ref,
-                        currentVersion: '1.0.0',
+                        currentVersion: '1.1.0',
                         release: release,
                       ),
                       child: const Text('Buka Dialog'),
@@ -204,7 +204,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('Pembaruan Tersedia'), findsOneWidget);
-      expect(find.text('v1.0.0 → v1.1.0'), findsOneWidget);
+      expect(find.text('v1.1.0 → v1.2.0'), findsOneWidget);
       expect(find.textContaining('Perbaikan Hitomi AVIF'), findsOneWidget);
       // Markdown list markers are rendered as bullets, not shown raw.
       expect(find.textContaining('- Perbaikan'), findsNothing);
@@ -215,7 +215,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final saved = container.read(settingsProvider).value;
-      expect(saved?.skippedAppVersion, '1.1.0');
+      expect(saved?.skippedAppVersion, '1.2.0');
     });
   });
 }

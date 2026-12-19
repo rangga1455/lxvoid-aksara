@@ -1,6 +1,31 @@
 # Riwayat Perubahan
 
-Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **More → Tentang → Riwayat Perubahan**.
+Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
+
+## v1.2.0 — 2026-12-20
+
+### Baru
+- **Ganti bahasa aplikasi**: Bahasa Indonesia atau English, lewat **Lainnya → Bahasa / Language** atau **Pengaturan → Tampilan**.
+- Kolom **Cari komik di semua sumber** yang besar di tab Jelajah, plus panduan **Mulai di sini** untuk pengguna baru.
+- Tombol **Sumber Lain** kini bertuliskan dan ada di bawah tombol Tambah ke Koleksi.
+- Komik yang tidak punya chapter di sumbernya menampilkan penjelasan dan tombol **Cari di sumber lain**.
+
+### Tampilan
+- Nama menu lebih mudah dipahami: Koleksi, Update, Riwayat, Jelajah, Lainnya, Pasang Sumber, Pindah Sumber.
+- Tombol Chapter / Halaman / Bookmark di detail komik diberi label.
+- Baris chapter lebih ringkas: preview dan bookmark pindah ke tombol ⋮.
+- Panel bawah reader tidak tembus pandang lagi, dan label kecepatan gulir otomatis lebih jelas.
+- Menu dobel di Lainnya dan Pengaturan dirapikan (Kategori dan Backup kini hanya di Pengaturan).
+
+### Performa
+- Grid **Halaman** (preview) tidak patah-patah lagi saat memuat gambar: gambar dimuat bergiliran dan seukuran kotaknya.
+- Strip webtoon yang sangat panjang di reader dibatasi ukurannya agar tidak menghabiskan RAM.
+- Gambar AVIF ikut diperkecil saat ditampilkan sebagai thumbnail.
+- Pencarian Sumber Lain menunggu maksimal 15 detik per sumber (sebelumnya 30 detik).
+
+### Perbaikan
+- Tulisan tab "Pasang Sumber" dan "Pindah Sumber" tidak terpotong/blur lagi.
+- Pesan "Tidak ada chapter yang sesuai filter" yang menyesatkan saat sumber memang kosong.
 
 ## v1.1.0 — 2026-12-19
 
