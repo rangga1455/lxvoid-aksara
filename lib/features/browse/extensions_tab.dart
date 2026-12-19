@@ -9,6 +9,7 @@ import '../../core/utils/language_catalog.dart';
 import '../../extensions/extension_manager.dart';
 import '../../models/extension_models.dart';
 import '../../providers/app_providers.dart';
+import 'widgets/extension_dialogs.dart';
 import 'widgets/extension_language_picker.dart';
 
 class ExtensionsTab extends ConsumerStatefulWidget {
@@ -43,6 +44,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     final showNsfw = settings?.showNsfwExtensions ?? true;
     final enabledLanguages =
         settings?.enabledExtensionLanguages ?? const <String>[];
+    final screenWidth = MediaQuery.sizeOf(context).width;
+    final isCompact = screenWidth < 680;
 
     final installedList = installedAsync.value ?? const <InstalledExtension>[];
     final installedMap = {for (final e in installedList) e.id: e};
@@ -64,9 +67,12 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
         .toList();
     final repoMapByUrl = {for (final r in registeredRepos) r.url: r};
 
-    final hasLocalImports = installedList.any(
-      (e) => e.repoUrl.isEmpty || !repoMapByUrl.containsKey(e.repoUrl),
-    );
+    final localImportCount = installedList
+        .where(
+          (e) => e.repoUrl.isEmpty || !repoMapByUrl.containsKey(e.repoUrl),
+        )
+        .length;
+    final hasLocalImports = localImportCount > 0;
 
     if (_selectedRepoUrl != _repoAll &&
         _selectedRepoUrl != _repoLocalImport &&
@@ -95,31 +101,56 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       showNsfw: showNsfw,
     );
 
+    // Collect available updates across active repos so they sit at the top
+    // ("Pembaruan tersedia" -> "Terpasang" -> "Tersedia (per repo)")
+    final updateCandidates = _collectUpdates(
+      repoResults: repoResultsList,
+      installedMap: installedMap,
+      installedByPkg: installedByPkg,
+      enabledLanguages: enabledLanguages,
+      showNsfw: showNsfw,
+    );
+    final updateManifestIds = {for (final u in updateCandidates) u.manifest.id};
+
     return Column(
       children: [
-        // ==================== UNIFIED TOOLBAR ====================
-        _buildToolbar(
-          context,
-          enabledLanguages: enabledLanguages,
-          showNsfw: showNsfw,
-          languageCounts: languageCounts,
-          selectedRepoObj: selectedRepoObj,
-        ),
-        // ==================== REPO MENU BAR ====================
-        _buildRepoSelectorBar(
-          context,
-          repos: registeredRepos,
-          fetchedByUrl: fetchedRepoByUrl,
-          installedList: installedList,
-          hasLocalImports: hasLocalImports,
-        ),
-        // ==================== ACTIVE LANGUAGE CHIPS (ONLY WHEN FILTERED) ====================
+        // ==================== TOP CONTROLS ====================
+        if (isCompact)
+          _buildCompactToolbar(
+            context,
+            repos: registeredRepos,
+            fetchedByUrl: fetchedRepoByUrl,
+            enabledLanguages: enabledLanguages,
+            showNsfw: showNsfw,
+            languageCounts: languageCounts,
+            selectedRepoObj: selectedRepoObj,
+            hasLocalImports: hasLocalImports,
+            localImportCount: localImportCount,
+          )
+        else ...[
+          _buildWideToolbar(
+            context,
+            enabledLanguages: enabledLanguages,
+            showNsfw: showNsfw,
+            languageCounts: languageCounts,
+            selectedRepoObj: selectedRepoObj,
+          ),
+          _buildRepoSelectorBar(
+            context,
+            repos: registeredRepos,
+            fetchedByUrl: fetchedRepoByUrl,
+            localImportCount: localImportCount,
+            hasLocalImports: hasLocalImports,
+          ),
+        ],
+        // ==================== ACTIVE LANGUAGE CHIPS (SINGLE SCROLLABLE ROW) ====================
         if (enabledLanguages.isNotEmpty)
           _buildActiveLanguageStrip(
             context,
             enabledLanguages: enabledLanguages,
             languageCounts: languageCounts,
             selectedRepoObj: selectedRepoObj,
+            isCompact: isCompact,
           ),
         // ==================== CONTENT LIST ====================
         Expanded(
@@ -134,9 +165,9 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1040),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 32),
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
                   children: [
-                    if (selectedRepoObj != null)
+                    if (!isCompact && selectedRepoObj != null)
                       _buildSelectedRepoHeaderCard(
                         context,
                         repo: selectedRepoObj,
@@ -145,13 +176,45 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                             ?.extensions
                             .length,
                       ),
+
+                    // 1. Pembaruan tersedia
+                    if (updateCandidates.isNotEmpty &&
+                        _selectedRepoUrl != _repoLocalImport) ...[
+                      _sectionHeader(
+                        context,
+                        'Pembaruan tersedia (${updateCandidates.length})',
+                        icon: Icons.system_update_alt_rounded,
+                      ),
+                      Card(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        child: Column(
+                          children: [
+                            for (var i = 0; i < updateCandidates.length; i++) ...[
+                              if (i > 0) const Divider(height: 1, indent: 68),
+                              _buildAvailableTile(
+                                context,
+                                manifest: updateCandidates[i].manifest,
+                                repoUrl: updateCandidates[i].repoUrl,
+                                installedMap: installedMap,
+                                installedByPkg: installedByPkg,
+                                repoMapByUrl: repoMapByUrl,
+                                forceUpdateBadge: true,
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ],
+
+                    // 2. Terpasang
                     _sectionHeader(
                       context,
                       selectedRepoObj != null
-                          ? 'Terpasang dari ${selectedRepoObj.shortDisplayName} (${filteredInstalledGroups.length})'
+                          ? 'Terpasang • ${selectedRepoObj.shortDisplayName} (${filteredInstalledGroups.length})'
                           : _selectedRepoUrl == _repoLocalImport
-                              ? 'Terpasang dari Impor Lokal (${filteredInstalledGroups.length})'
+                              ? 'Terpasang • Impor Lokal (${filteredInstalledGroups.length})'
                               : 'Terpasang (${filteredInstalledGroups.length})',
+                      icon: Icons.check_circle_outline_rounded,
                     ),
                     if (filteredInstalledGroups.isEmpty)
                       Padding(
@@ -164,14 +227,15 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                               ? 'Belum ada extension terpasang dari repo ini.'
                               : 'Belum ada extension terpasang yang cocok dengan filter.',
                           style: TextStyle(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
                             fontSize: 13,
                           ),
                         ),
                       )
                     else
                       Card(
-                        margin: const EdgeInsets.only(bottom: 6),
+                        margin: const EdgeInsets.only(bottom: 10),
                         child: Column(
                           children: [
                             for (var i = 0;
@@ -186,13 +250,15 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                                   repoMapByUrl,
                                 ),
                                 enabledLanguages: enabledLanguages,
+                                isCompact: isCompact,
                               ),
                             ],
                           ],
                         ),
                       ),
-                    if (_selectedRepoUrl != _repoLocalImport) ...[
-                      const SizedBox(height: 10),
+
+                    // 3. Tersedia (per repo)
+                    if (_selectedRepoUrl != _repoLocalImport)
                       availableAsync.when(
                         loading: () => const Padding(
                           padding: EdgeInsets.all(28),
@@ -221,9 +287,9 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                           repoMapByUrl: repoMapByUrl,
                           enabledLanguages: enabledLanguages,
                           showNsfw: showNsfw,
+                          excludedIds: updateManifestIds,
                         ),
                       ),
-                    ],
                   ],
                 ),
               ),
@@ -232,6 +298,44 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
         ),
       ],
     );
+  }
+
+  List<_UpdateCandidate> _collectUpdates({
+    required List<RepoFetchResult> repoResults,
+    required Map<String, InstalledExtension> installedMap,
+    required Map<String, InstalledExtension> installedByPkg,
+    required List<String> enabledLanguages,
+    required bool showNsfw,
+  }) {
+    final activeResults = _selectedRepoUrl == _repoAll
+        ? repoResults
+        : repoResults.where((r) => r.repo.url == _selectedRepoUrl).toList();
+    final updates = <_UpdateCandidate>[];
+    final seenIds = <String>{};
+
+    for (final result in activeResults) {
+      if (result.error != null) continue;
+      for (final m in result.extensions) {
+        if (m.nsfw && !showNsfw) continue;
+        if (!LanguageCatalog.matches(m.lang, enabledLanguages)) continue;
+        if (!_matchesSearchManifest(m)) continue;
+
+        final pkgName = (m.config['pkgName'] ?? '').toString().trim();
+        final existingPkg = pkgName.isNotEmpty ? installedByPkg[pkgName] : null;
+        final installedSameId = installedMap[m.id];
+        final installedFromThisRepo = (existingPkg != null &&
+                existingPkg.repoUrl.trim() == result.repo.url.trim()) ||
+            installedSameId != null;
+        final hasUpdate = installedFromThisRepo &&
+            ((existingPkg != null && existingPkg.version != m.version) ||
+                (installedSameId != null &&
+                    installedSameId.version != m.version));
+        if (hasUpdate && seenIds.add(m.id)) {
+          updates.add(_UpdateCandidate(manifest: m, repoUrl: result.repo.url));
+        }
+      }
+    }
+    return updates;
   }
 
   Map<String, int> _buildLanguageCountsForActiveScope({
@@ -260,7 +364,203 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     return counts;
   }
 
-  Widget _buildToolbar(
+  /// Single-row compact toolbar for mobile widths (`< 680 dp`):
+  /// [Search field] [Repo ▾] [Filter (badge)]
+  Widget _buildCompactToolbar(
+    BuildContext context, {
+    required List<ExtensionRepo> repos,
+    required Map<String, RepoFetchResult> fetchedByUrl,
+    required List<String> enabledLanguages,
+    required bool showNsfw,
+    required Map<String, int> languageCounts,
+    required ExtensionRepo? selectedRepoObj,
+    required bool hasLocalImports,
+    required int localImportCount,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    final repoLabel = selectedRepoObj != null
+        ? selectedRepoObj.shortDisplayName
+        : _selectedRepoUrl == _repoLocalImport
+            ? 'Lokal'
+            : 'Semua';
+    final filterBadgeCount = (enabledLanguages.isNotEmpty ? 1 : 0) +
+        (!showNsfw ? 1 : 0) +
+        (_selectedRepoUrl != _repoAll ? 1 : 0);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _searchCtrl,
+              decoration: InputDecoration(
+                hintText: 'Cari extension...',
+                prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                suffixIcon: _search.isNotEmpty
+                    ? IconButton(
+                        tooltip: 'Hapus pencarian',
+                        icon: const Icon(Icons.clear_rounded, size: 18),
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          setState(() => _search = '');
+                        },
+                      )
+                    : null,
+                isDense: true,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+              ),
+              onChanged: (v) => setState(() => _search = v),
+            ),
+          ),
+          const SizedBox(width: 6),
+          PopupMenuButton<String>(
+            tooltip: 'Pilih Repository',
+            initialValue: _selectedRepoUrl,
+            onSelected: (v) => setState(() => _selectedRepoUrl = v),
+            itemBuilder: (_) => [
+              PopupMenuItem<String>(
+                value: _repoAll,
+                child: _repoMenuItemRow(
+                  context,
+                  label: 'Semua Repo',
+                  icon: Icons.layers_outlined,
+                  selected: _selectedRepoUrl == _repoAll,
+                ),
+              ),
+              for (final repo in repos)
+                PopupMenuItem<String>(
+                  value: repo.url,
+                  child: _repoMenuItemRow(
+                    context,
+                    label: repo.shortDisplayName,
+                    icon: _repoIcon(repo),
+                    count: fetchedByUrl[repo.url]?.extensions.length,
+                    selected: _selectedRepoUrl == repo.url,
+                  ),
+                ),
+              if (hasLocalImports)
+                PopupMenuItem<String>(
+                  value: _repoLocalImport,
+                  child: _repoMenuItemRow(
+                    context,
+                    label: 'Impor Lokal',
+                    icon: Icons.folder_open_outlined,
+                    count: localImportCount,
+                    selected: _selectedRepoUrl == _repoLocalImport,
+                  ),
+                ),
+            ],
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 108),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
+              decoration: BoxDecoration(
+                color: _selectedRepoUrl != _repoAll
+                    ? cs.primaryContainer
+                    : cs.surfaceContainerHighest.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(
+                    child: Text(
+                      repoLabel,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: _selectedRepoUrl != _repoAll
+                            ? cs.onPrimaryContainer
+                            : cs.onSurface,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    Icons.arrow_drop_down_rounded,
+                    size: 18,
+                    color: _selectedRepoUrl != _repoAll
+                        ? cs.onPrimaryContainer
+                        : cs.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          IconButton.filledTonal(
+            tooltip: 'Filter Bahasa, 18+ & Repositori',
+            visualDensity: VisualDensity.compact,
+            icon: Badge(
+              isLabelVisible: filterBadgeCount > 0,
+              label: Text('$filterBadgeCount'),
+              child: const Icon(Icons.tune_rounded, size: 20),
+            ),
+            onPressed: () {
+              showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                isScrollControlled: true,
+                builder: (_) => ExtensionsFilterSheet(
+                  repos: repos,
+                  fetchedByUrl: fetchedByUrl,
+                  selectedRepoUrl: _selectedRepoUrl,
+                  repoAllKey: _repoAll,
+                  repoLocalKey: _repoLocalImport,
+                  hasLocalImports: hasLocalImports,
+                  localImportCount: localImportCount,
+                  enabledLanguages: enabledLanguages,
+                  languageCounts: languageCounts,
+                  onSelectRepo: (url) => setState(() => _selectedRepoUrl = url),
+                  onOpenLanguagePicker: () => showExtensionLanguagePicker(
+                    context,
+                    ref,
+                    languageCounts: languageCounts,
+                    scopeLabel: selectedRepoObj?.shortDisplayName,
+                  ),
+                  onManageRepos: () => _showManageReposDialog(context),
+                  onImportFile: _importExtensionFile,
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _repoMenuItemRow(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required bool selected,
+    int? count,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(icon, size: 17, color: selected ? cs.primary : cs.onSurfaceVariant),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            count != null
+                ? '$label (${LanguageCatalog.formatCount(count)})'
+                : label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontWeight: selected ? FontWeight.w700 : FontWeight.normal,
+            ),
+          ),
+        ),
+        if (selected) Icon(Icons.check_rounded, size: 18, color: cs.primary),
+      ],
+    );
+  }
+
+  Widget _buildWideToolbar(
     BuildContext context, {
     required List<String> enabledLanguages,
     required bool showNsfw,
@@ -269,127 +569,6 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
   }) {
     final cs = Theme.of(context).colorScheme;
     final hasLangFilter = enabledLanguages.isNotEmpty;
-    final isCompact = MediaQuery.sizeOf(context).width < 680;
-
-    final searchField = TextField(
-      controller: _searchCtrl,
-      decoration: InputDecoration(
-        hintText: 'Cari extension (Komikcast, MangaDex, Doujindesu...)',
-        prefixIcon: const Icon(Icons.search_rounded, size: 20),
-        suffixIcon: _search.isNotEmpty
-            ? IconButton(
-                tooltip: 'Hapus pencarian',
-                icon: const Icon(Icons.clear_rounded, size: 18),
-                onPressed: () {
-                  _searchCtrl.clear();
-                  setState(() => _search = '');
-                },
-              )
-            : null,
-        isDense: true,
-      ),
-      onChanged: (v) => setState(() => _search = v),
-    );
-
-    final languageButton = FilledButton.tonalIcon(
-      style: FilledButton.styleFrom(
-        backgroundColor: hasLangFilter ? cs.primaryContainer : null,
-        foregroundColor: hasLangFilter ? cs.onPrimaryContainer : null,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        visualDensity: VisualDensity.compact,
-      ),
-      icon: const Icon(Icons.translate_rounded, size: 18),
-      label: Text(
-        hasLangFilter
-            ? LanguageCatalog.summaryLabel(enabledLanguages)
-            : 'Bahasa',
-        style: TextStyle(
-          fontWeight: hasLangFilter ? FontWeight.w700 : FontWeight.w600,
-          fontSize: 13,
-        ),
-      ),
-      onPressed: () => showExtensionLanguagePicker(
-        context,
-        ref,
-        languageCounts: languageCounts,
-        scopeLabel: selectedRepoObj?.shortDisplayName,
-      ),
-    );
-
-    final nsfwToggle = InkWell(
-      borderRadius: BorderRadius.circular(20),
-      onTap: () {
-        ref.read(settingsProvider.notifier).updateSettings(
-              (s) => s.copyWith(showNsfwExtensions: !showNsfw),
-            );
-      },
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-        decoration: BoxDecoration(
-          color: showNsfw
-              ? cs.error.withValues(alpha: 0.14)
-              : cs.surfaceContainerHighest.withValues(alpha: 0.55),
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: showNsfw
-                ? cs.error.withValues(alpha: 0.65)
-                : cs.outlineVariant.withValues(alpha: 0.4),
-          ),
-        ),
-        child: Text(
-          '18+',
-          style: TextStyle(
-            color: showNsfw ? cs.error : cs.onSurfaceVariant,
-            fontWeight: FontWeight.w800,
-            fontSize: 12,
-          ),
-        ),
-      ),
-    );
-
-    final repoButton = FilledButton.tonalIcon(
-      style: FilledButton.styleFrom(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        visualDensity: VisualDensity.compact,
-      ),
-      onPressed: () => _showManageReposDialog(context),
-      icon: const Icon(Icons.link_rounded, size: 18),
-      label: const Text('Repo'),
-    );
-
-    final importButton = IconButton.filledTonal(
-      tooltip: 'Impor Extension JSON / JS Lokal',
-      visualDensity: VisualDensity.compact,
-      icon: const Icon(Icons.file_open_outlined, size: 19),
-      onPressed: _importExtensionFile,
-    );
-
-    if (isCompact) {
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-        child: Column(
-          children: [
-            searchField,
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  languageButton,
-                  const SizedBox(width: 8),
-                  nsfwToggle,
-                  const SizedBox(width: 8),
-                  repoButton,
-                  const SizedBox(width: 6),
-                  importButton,
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
-    }
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
@@ -398,15 +577,106 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           constraints: const BoxConstraints(maxWidth: 1040),
           child: Row(
             children: [
-              Expanded(child: searchField),
+              Expanded(
+                child: TextField(
+                  controller: _searchCtrl,
+                  decoration: InputDecoration(
+                    hintText:
+                        'Cari extension (Komikcast, MangaDex, Doujindesu...)',
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _search.isNotEmpty
+                        ? IconButton(
+                            tooltip: 'Hapus pencarian',
+                            icon: const Icon(Icons.clear_rounded, size: 18),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() => _search = '');
+                            },
+                          )
+                        : null,
+                    isDense: true,
+                  ),
+                  onChanged: (v) => setState(() => _search = v),
+                ),
+              ),
               const SizedBox(width: 8),
-              languageButton,
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  backgroundColor: hasLangFilter ? cs.primaryContainer : null,
+                  foregroundColor: hasLangFilter ? cs.onPrimaryContainer : null,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  visualDensity: VisualDensity.compact,
+                ),
+                icon: const Icon(Icons.translate_rounded, size: 18),
+                label: Text(
+                  hasLangFilter
+                      ? LanguageCatalog.summaryLabel(enabledLanguages)
+                      : 'Bahasa',
+                  style: TextStyle(
+                    fontWeight:
+                        hasLangFilter ? FontWeight.w700 : FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                onPressed: () => showExtensionLanguagePicker(
+                  context,
+                  ref,
+                  languageCounts: languageCounts,
+                  scopeLabel: selectedRepoObj?.shortDisplayName,
+                ),
+              ),
               const SizedBox(width: 8),
-              nsfwToggle,
+              InkWell(
+                borderRadius: BorderRadius.circular(20),
+                onTap: () {
+                  ref.read(settingsProvider.notifier).updateSettings(
+                        (s) => s.copyWith(showNsfwExtensions: !showNsfw),
+                      );
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: showNsfw
+                        ? cs.error.withValues(alpha: 0.14)
+                        : cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: showNsfw
+                          ? cs.error.withValues(alpha: 0.65)
+                          : cs.outlineVariant.withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Text(
+                    '18+',
+                    style: TextStyle(
+                      color: showNsfw ? cs.error : cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
               const SizedBox(width: 8),
-              repoButton,
+              FilledButton.tonalIcon(
+                style: FilledButton.styleFrom(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: () => _showManageReposDialog(context),
+                icon: const Icon(Icons.link_rounded, size: 18),
+                label: const Text('Repo'),
+              ),
               const SizedBox(width: 6),
-              importButton,
+              IconButton.filledTonal(
+                tooltip: 'Impor Extension JSON / JS Lokal',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.file_open_outlined, size: 19),
+                onPressed: _importExtensionFile,
+              ),
             ],
           ),
         ),
@@ -419,38 +689,45 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     required List<String> enabledLanguages,
     required Map<String, int> languageCounts,
     required ExtensionRepo? selectedRepoObj,
+    required bool isCompact,
   }) {
     final cs = Theme.of(context).colorScheme;
     return Container(
-      height: 40,
+      height: isCompact ? 36 : 40,
       decoration: BoxDecoration(
-        color: cs.primaryContainer.withValues(alpha: 0.22),
+        color: cs.primaryContainer.withValues(alpha: 0.18),
         border: Border(
-          bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.3)),
+          bottom: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.28)),
         ),
       ),
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
         children: [
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                'Bahasa aktif:',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: cs.onSurfaceVariant,
+          if (!isCompact)
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: Text(
+                  'Bahasa aktif:',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurfaceVariant,
+                  ),
                 ),
               ),
             ),
-          ),
           for (final code in enabledLanguages) ...[
             InputChip(
               label: Text(
-                '${LanguageCatalog.shortCode(code)} • ${LanguageCatalog.displayName(code).split(' (').first}',
-                style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
+                isCompact
+                    ? LanguageCatalog.shortCode(code)
+                    : '${LanguageCatalog.shortCode(code)} • ${LanguageCatalog.displayName(code).split(' (').first}',
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
               visualDensity: VisualDensity.compact,
               materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -464,7 +741,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             const SizedBox(width: 6),
           ],
           ActionChip(
-            avatar: const Icon(Icons.add_rounded, size: 15),
+            avatar: const Icon(Icons.add_rounded, size: 14),
             label: const Text('Ubah', style: TextStyle(fontSize: 11.5)),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -477,7 +754,10 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           ),
           const SizedBox(width: 6),
           ActionChip(
-            label: const Text('Semua Bahasa', style: TextStyle(fontSize: 11.5)),
+            label: Text(
+              isCompact ? 'Reset' : 'Semua Bahasa',
+              style: const TextStyle(fontSize: 11.5),
+            ),
             visualDensity: VisualDensity.compact,
             materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
             onPressed: () {
@@ -495,7 +775,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     BuildContext context, {
     required List<ExtensionRepo> repos,
     required Map<String, RepoFetchResult> fetchedByUrl,
-    required List<InstalledExtension> installedList,
+    required int localImportCount,
     required bool hasLocalImports,
   }) {
     final cs = Theme.of(context).colorScheme;
@@ -540,11 +820,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             _buildRepoMenuPill(
               context,
               label: 'Impor Lokal',
-              count: installedList
-                  .where((e) =>
-                      e.repoUrl.isEmpty ||
-                      !repos.any((r) => r.url == e.repoUrl))
-                  .length,
+              count: localImportCount,
               icon: Icons.folder_open_outlined,
               selected: _selectedRepoUrl == _repoLocalImport,
               onTap: () => setState(() => _selectedRepoUrl = _repoLocalImport),
@@ -663,7 +939,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
               color: cs.primaryContainer,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: Icon(_repoIcon(repo), color: cs.onPrimaryContainer, size: 20),
+            child:
+                Icon(_repoIcon(repo), color: cs.onPrimaryContainer, size: 20),
           ),
           title: Text(
             repo.name,
@@ -711,6 +988,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     required Map<String, ExtensionRepo> repoMapByUrl,
     required List<String> enabledLanguages,
     required bool showNsfw,
+    required Set<String> excludedIds,
   }) {
     final activeResults = _selectedRepoUrl == _repoAll
         ? repoResults
@@ -775,6 +1053,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
 
       final filtered = <ExtensionManifest>[];
       for (final m in result.extensions) {
+        if (excludedIds.contains(m.id)) continue;
         if (m.nsfw && !showNsfw) continue;
         if (!LanguageCatalog.matches(m.lang, enabledLanguages)) continue;
         if (!_matchesSearchManifest(m)) continue;
@@ -808,38 +1087,21 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           : filtered;
 
       sections.add(
-        Padding(
-          padding: const EdgeInsets.fromLTRB(4, 10, 4, 6),
-          child: Row(
-            children: [
-              Icon(
-                _repoIcon(result.repo),
-                size: 16,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  '${result.repo.name} (${LanguageCatalog.formatCount(filtered.length)} tersedia)',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                ),
-              ),
-              if (!singleRepoMode && filtered.isNotEmpty)
-                TextButton(
+        _sectionHeader(
+          context,
+          'Tersedia • ${result.repo.shortDisplayName} (${LanguageCatalog.formatCount(filtered.length)})',
+          icon: _repoIcon(result.repo),
+          trailing: !singleRepoMode && filtered.isNotEmpty
+              ? TextButton(
                   style: TextButton.styleFrom(
                     visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
                   ),
                   onPressed: () =>
                       setState(() => _selectedRepoUrl = result.repo.url),
                   child: const Text('Fokus'),
-                ),
-            ],
-          ),
+                )
+              : null,
         ),
       );
 
@@ -899,9 +1161,10 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                               onPressed: () => setState(() {
                                 _selectedRepoUrl = result.repo.url;
                               }),
-                              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+                              icon: const Icon(Icons.open_in_new_rounded,
+                                  size: 18),
                               label: Text(
-                                'Lihat semua ${LanguageCatalog.formatCount(filtered.length)} ekstensi dari ${result.repo.shortDisplayName}',
+                                'Lihat semua ${LanguageCatalog.formatCount(filtered.length)} di ${result.repo.shortDisplayName}',
                               ),
                             ),
                     ),
@@ -948,7 +1211,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                 FilledButton.tonal(
                   onPressed: () {
                     ref.read(settingsProvider.notifier).updateSettings(
-                          (s) => s.copyWith(enabledExtensionLanguages: const []),
+                          (s) =>
+                              s.copyWith(enabledExtensionLanguages: const []),
                         );
                   },
                   child: const Text('Tampilkan Semua Bahasa'),
@@ -973,66 +1237,77 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     required Map<String, InstalledExtension> installedMap,
     required Map<String, InstalledExtension> installedByPkg,
     required Map<String, ExtensionRepo> repoMapByUrl,
+    bool forceUpdateBadge = false,
   }) {
     final cs = Theme.of(context).colorScheme;
     final pkgName = (manifest.config['pkgName'] ?? '').toString().trim();
     final existingPkg = pkgName.isNotEmpty ? installedByPkg[pkgName] : null;
     final installedSameId = installedMap[manifest.id];
-    final installedFromThisRepo =
-        (existingPkg != null && existingPkg.repoUrl.trim() == repoUrl.trim()) ||
-            installedSameId != null;
-    final installedFromOtherRepo = existingPkg != null && !installedFromThisRepo;
+    final installedFromThisRepo = (existingPkg != null &&
+            existingPkg.repoUrl.trim() == repoUrl.trim()) ||
+        installedSameId != null;
+    final installedFromOtherRepo =
+        existingPkg != null && !installedFromThisRepo;
     final otherRepoLabel = installedFromOtherRepo
         ? _resolveRepoLabel(existingPkg.repoUrl, repoMapByUrl)
         : null;
-    final hasUpdate = installedFromThisRepo &&
-        ((existingPkg != null && existingPkg.version != manifest.version) ||
-            (installedSameId != null &&
-                installedSameId.version != manifest.version));
+    final hasUpdate = forceUpdateBadge ||
+        (installedFromThisRepo &&
+            ((existingPkg != null && existingPkg.version != manifest.version) ||
+                (installedSameId != null &&
+                    installedSameId.version != manifest.version)));
     final isInstalling = _installingIds.contains(manifest.id);
 
     final buttonLabel = hasUpdate
-        ? 'Update'
+        ? 'Perbarui'
         : installedFromOtherRepo
             ? 'Ganti'
-            : 'Install';
+            : 'Pasang';
+
+    final langShort = LanguageCatalog.shortCode(manifest.lang);
 
     return ListTile(
       key: ValueKey(manifest.id),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       leading: _buildExtAvatar(
         context,
         iconUrl: manifest.iconUrl,
         lang: manifest.lang,
         enabled: true,
       ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              manifest.name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 6),
-          _buildLangTag(context, manifest.lang),
-          if (manifest.nsfw) ...[
-            const SizedBox(width: 6),
-            _buildNsfwBadge(context),
-          ],
-        ],
-      ),
-      subtitle: Text(
-        'v${manifest.version} • ${_engineLabel(manifest.engine)}'
-        '${otherRepoLabel != null ? ' • Terpasang di $otherRepoLabel' : ''}',
+      title: Text(
+        manifest.name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+      ),
+      subtitle: Text.rich(
+        TextSpan(
+          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          children: [
+            TextSpan(text: '$langShort • v${manifest.version}'),
+            if (manifest.nsfw)
+              TextSpan(
+                text: ' • 18+',
+                style: TextStyle(
+                  color: cs.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            if (otherRepoLabel != null)
+              TextSpan(text: ' • Di $otherRepoLabel'),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       trailing: installedFromOtherRepo
           ? FilledButton.tonal(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              ),
               onPressed: isInstalling ? null : () => _installManifest(manifest),
               child: isInstalling
                   ? const SizedBox(
@@ -1043,6 +1318,11 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                   : Text(buttonLabel),
             )
           : FilledButton(
+              style: FilledButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              ),
               onPressed: isInstalling ? null : () => _installManifest(manifest),
               child: isInstalling
                   ? const SizedBox(
@@ -1100,7 +1380,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     }
   }
 
-  List<_InstalledExtensionGroup> _groupInstalledPackages(
+  List<InstalledExtensionGroup> _groupInstalledPackages(
     List<InstalledExtension> installedList,
   ) {
     final byKey = <String, List<InstalledExtension>>{};
@@ -1110,72 +1390,78 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       byKey.putIfAbsent(key, () => []).add(ext);
     }
 
-    final groups = <_InstalledExtensionGroup>[];
+    final groups = <InstalledExtensionGroup>[];
     for (final entry in byKey.entries) {
       final items = List<InstalledExtension>.from(entry.value)
         ..sort((a, b) => LanguageCatalog.compareCodes(a.lang, b.lang));
-      groups.add(_InstalledExtensionGroup(groupKey: entry.key, entries: items));
+      groups.add(InstalledExtensionGroup(groupKey: entry.key, entries: items));
     }
     return groups;
   }
 
   Widget _buildInstalledGroupTile(
     BuildContext context,
-    _InstalledExtensionGroup group, {
+    InstalledExtensionGroup group, {
     required String repoName,
     required List<String> enabledLanguages,
+    required bool isCompact,
   }) {
     final cs = Theme.of(context).colorScheme;
     final isMulti = group.isMultiLanguage;
+    final langShort = LanguageCatalog.shortCode(group.lang);
 
     return ListTile(
       key: ValueKey('installed_${group.groupKey}'),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 3),
-      onTap: isMulti
-          ? () => _showPackageLanguagesDialog(context, group)
-          : null,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      onTap: isMulti ? () => _showPackageLanguagesDialog(context, group) : null,
       leading: _buildExtAvatar(
         context,
         iconUrl: group.iconUrl,
         lang: group.lang,
         enabled: group.anyEnabled,
       ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              group.displayName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 6),
-          _buildLangTag(context, group.lang),
-          if (group.isNsfw) ...[
-            const SizedBox(width: 6),
-            _buildNsfwBadge(context),
-          ],
-        ],
-      ),
-      subtitle: Text(
-        isMulti
-            ? 'v${group.version} • $repoName • ${group.enabledCount}/${group.entries.length} bahasa aktif'
-            : 'v${group.version} • $repoName',
+      title: Text(
+        group.displayName,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+        style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5),
+      ),
+      subtitle: Text.rich(
+        TextSpan(
+          style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+          children: [
+            TextSpan(text: '$langShort • v${group.version}'),
+            if (group.isNsfw)
+              TextSpan(
+                text: ' • 18+',
+                style: TextStyle(
+                  color: cs.error,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            if (isMulti)
+              TextSpan(
+                text:
+                    ' • ${group.enabledCount}/${group.entries.length} bahasa aktif',
+              )
+            else if (!isCompact)
+              TextSpan(text: ' • $repoName'),
+          ],
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (isMulti)
+          if (isMulti && !isCompact)
             IconButton(
               tooltip: 'Atur bahasa aktif (${group.displayName})',
+              visualDensity: VisualDensity.compact,
               icon: const Icon(Icons.tune_rounded, size: 20),
               onPressed: () => _showPackageLanguagesDialog(context, group),
             ),
-          Switch(
+          Switch.adaptive(
             value: group.anyEnabled,
             onChanged: (v) async {
               if (!isMulti) {
@@ -1211,7 +1497,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             tooltip: isMulti
                 ? 'Hapus seluruh paket ${group.displayName}'
                 : 'Uninstall Extension',
-            icon: const Icon(Icons.delete_outline_rounded),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.delete_outline_rounded, size: 20),
             onPressed: () async {
               await ref
                   .read(installedExtensionsProvider.notifier)
@@ -1229,11 +1516,11 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
 
   Future<void> _showPackageLanguagesDialog(
     BuildContext context,
-    _InstalledExtensionGroup group,
+    InstalledExtensionGroup group,
   ) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => _PackageLanguagesDialog(group: group),
+      builder: (_) => PackageLanguagesDialog(group: group),
     );
   }
 
@@ -1246,8 +1533,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     final cs = Theme.of(context).colorScheme;
     final short = LanguageCatalog.shortCode(lang);
     final fallback = Container(
-      width: 42,
-      height: 42,
+      width: 40,
+      height: 40,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         color: enabled ? cs.primaryContainer : cs.surfaceContainerHighest,
@@ -1256,7 +1543,7 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
       child: Text(
         short.length > 3 ? short.substring(0, 3) : short,
         style: TextStyle(
-          fontSize: 11.5,
+          fontSize: 11,
           fontWeight: FontWeight.w800,
           color: enabled ? cs.onPrimaryContainer : cs.onSurfaceVariant,
         ),
@@ -1268,8 +1555,8 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: SizedBox(
-        width: 42,
-        height: 42,
+        width: 40,
+        height: 40,
         child: CachedNetworkImage(
           imageUrl: iconUrl,
           memCacheWidth: 96,
@@ -1280,78 +1567,39 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
     );
   }
 
-  Widget _buildLangTag(BuildContext context, String lang) {
+  Widget _sectionHeader(
+    BuildContext context,
+    String title, {
+    IconData? icon,
+    Widget? trailing,
+  }) {
     final cs = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 5.5, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        LanguageCatalog.shortCode(lang),
-        style: TextStyle(
-          color: cs.onSurfaceVariant,
-          fontSize: 10,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-    );
-  }
-
-  String _engineLabel(String engine) {
-    switch (engine.toLowerCase()) {
-      case 'suwayomi_pkg':
-      case 'suwayomi_source':
-        return 'Mihon';
-      case 'mangayomi_js':
-        return 'Mangayomi JS';
-      case 'mangadex_api':
-        return 'MangaDex API';
-      case 'html_css':
-        return 'HTML CSS';
-      case 'json_api':
-        return 'JSON API';
-      default:
-        return engine;
-    }
-  }
-
-  Widget _buildNsfwBadge(BuildContext context) {
-    final err = Theme.of(context).colorScheme.error;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
-      decoration: BoxDecoration(
-        color: err.withValues(alpha: 0.16),
-        border: Border.all(color: err.withValues(alpha: 0.7), width: 1),
-        borderRadius: BorderRadius.circular(5),
-      ),
-      child: Text(
-        '18+',
-        style: TextStyle(
-          color: err,
-          fontSize: 10.5,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 0.3,
-        ),
-      ),
-    );
-  }
-
-  Widget _sectionHeader(BuildContext context, String title) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
-      child: Text(
-        title,
-        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-              color: Theme.of(context).colorScheme.primary,
-              fontWeight: FontWeight.bold,
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 6),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 16, color: cs.primary),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                    color: cs.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
             ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }
 
-  bool _matchesSearchInstalledGroup(_InstalledExtensionGroup group) {
+  bool _matchesSearchInstalledGroup(InstalledExtensionGroup group) {
     final q = _search.trim().toLowerCase();
     if (q.isEmpty) return true;
     if (group.displayName.toLowerCase().contains(q)) return true;
@@ -1403,382 +1651,17 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
   void _showManageReposDialog(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (_) => const _ManageReposDialog(),
+      builder: (_) => const ManageReposDialog(),
     );
   }
 }
 
-class _ManageReposDialog extends ConsumerStatefulWidget {
-  const _ManageReposDialog();
-
-  @override
-  ConsumerState<_ManageReposDialog> createState() => _ManageReposDialogState();
-}
-
-class _ManageReposDialogState extends ConsumerState<_ManageReposDialog> {
-  final TextEditingController _nameCtrl = TextEditingController();
-  final TextEditingController _urlCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _urlCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final repos = ref.watch(extensionReposProvider).value ?? const [];
-    final cs = Theme.of(context).colorScheme;
-
-    return AlertDialog(
-      title: const Text('Kelola Extension Repositories'),
-      content: SizedBox(
-        width: 500,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Mendukung repo Mihon / Yūzōnō / Keiyoushi / FelipeGFA (index.pb / index.min.json), Mangayomi JS (index.json), & Lxvoid Aksara JSON.',
-                style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Repo (opsional)',
-                  hintText: 'Contoh: Yūzōnō / FelipeGFA / Keiyoushi',
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: _urlCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'URL Repo (index.pb / index.json)',
-                  hintText:
-                      'https://github.com/cuong-tran/manga-repo/raw/repo/index.pb',
-                ),
-              ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: const Text('Tambah Repo'),
-                  onPressed: () async {
-                    final url = _urlCtrl.text.trim();
-                    if (url.isEmpty) return;
-                    await ref
-                        .read(extensionReposProvider.notifier)
-                        .addRepo(_nameCtrl.text.trim(), url);
-                    _nameCtrl.clear();
-                    _urlCtrl.clear();
-                  },
-                ),
-              ),
-              const Divider(height: 24),
-              Text(
-                'Repo Terdaftar (${repos.length})',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              ...repos.map(
-                (r) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    r.name,
-                    style: const TextStyle(fontWeight: FontWeight.w600),
-                  ),
-                  subtitle: Text(
-                    r.url,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: r.isBuiltin
-                      ? const Chip(label: Text('Bawaan'))
-                      : IconButton(
-                          tooltip: 'Hapus Repo',
-                          icon: const Icon(Icons.delete_outline_rounded),
-                          onPressed: () {
-                            ref
-                                .read(extensionReposProvider.notifier)
-                                .deleteRepo(r.id);
-                          },
-                        ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: const Text('Tutup'),
-        ),
-      ],
-    );
-  }
-}
-
-class _InstalledExtensionGroup {
-  const _InstalledExtensionGroup({
-    required this.groupKey,
-    required this.entries,
+class _UpdateCandidate {
+  const _UpdateCandidate({
+    required this.manifest,
+    required this.repoUrl,
   });
 
-  final String groupKey;
-  final List<InstalledExtension> entries;
-
-  InstalledExtension get primary => entries.first;
-  bool get isMultiLanguage => entries.length > 1;
-  bool get anyEnabled => entries.any((e) => e.isEnabled);
-  int get enabledCount => entries.where((e) => e.isEnabled).length;
-  bool get isNsfw => entries.any((e) => e.nsfw);
-  String get version => primary.version;
-  String get repoUrl => primary.repoUrl;
-  String get iconUrl => primary.iconUrl;
-  String get lang => isMultiLanguage ? 'all' : primary.lang;
-
-  String get displayName {
-    final savedPkgTitle =
-        (primary.manifest.config['pkgDisplayName'] ?? '').toString().trim();
-    if (savedPkgTitle.isNotEmpty) return savedPkgTitle;
-    if (!isMultiLanguage) return primary.name;
-    // Strip trailing language suffix like "Hitomi (ALL)" -> "Hitomi"
-    return primary.name.replaceFirst(RegExp(r'\s*\([A-Za-z0-9_-]{2,8}\)$'), '').trim();
-  }
-}
-
-class _PackageLanguagesDialog extends ConsumerStatefulWidget {
-  const _PackageLanguagesDialog({required this.group});
-
-  final _InstalledExtensionGroup group;
-
-  @override
-  ConsumerState<_PackageLanguagesDialog> createState() =>
-      _PackageLanguagesDialogState();
-}
-
-class _PackageLanguagesDialogState
-    extends ConsumerState<_PackageLanguagesDialog> {
-  final TextEditingController _searchCtrl = TextEditingController();
-  late Map<String, bool> _states;
-  String _query = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _states = {
-      for (final e in widget.group.entries) e.id: e.isEnabled,
-    };
-  }
-
-  @override
-  void dispose() {
-    _searchCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final q = _query.trim().toLowerCase();
-    final filtered = widget.group.entries.where((e) {
-      if (q.isEmpty) return true;
-      return e.lang.toLowerCase().contains(q) ||
-          LanguageCatalog.displayName(e.lang).toLowerCase().contains(q) ||
-          e.name.toLowerCase().contains(q);
-    }).toList();
-    final activeCount = _states.values.where((v) => v).length;
-
-    return Dialog(
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 480, maxHeight: 620),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Bahasa • ${widget.group.displayName}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          '$activeCount dari ${widget.group.entries.length} bahasa aktif di tab Sources',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    tooltip: 'Tutup',
-                    icon: const Icon(Icons.close_rounded, size: 20),
-                    onPressed: () => Navigator.pop(context),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: TextField(
-                controller: _searchCtrl,
-                decoration: InputDecoration(
-                  hintText: 'Cari bahasa...',
-                  prefixIcon: const Icon(Icons.search_rounded, size: 18),
-                  suffixIcon: _query.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear_rounded, size: 18),
-                          onPressed: () {
-                            _searchCtrl.clear();
-                            setState(() => _query = '');
-                          },
-                        )
-                      : null,
-                  isDense: true,
-                ),
-                onChanged: (v) => setState(() => _query = v),
-              ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 36,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                children: [
-                  ActionChip(
-                    label: const Text('Hanya ID & EN', style: TextStyle(fontSize: 12)),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      setState(() {
-                        for (final e in widget.group.entries) {
-                          _states[e.id] = const {'id', 'en'}
-                              .contains(LanguageCatalog.normalize(e.lang));
-                        }
-                      });
-                    },
-                  ),
-                  const SizedBox(width: 6),
-                  ActionChip(
-                    label: const Text('Aktifkan Semua', style: TextStyle(fontSize: 12)),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      setState(() {
-                        for (final e in widget.group.entries) {
-                          _states[e.id] = true;
-                        }
-                      });
-                    },
-                  ),
-                  const SizedBox(width: 6),
-                  ActionChip(
-                    label: const Text('Matikan Semua', style: TextStyle(fontSize: 12)),
-                    visualDensity: VisualDensity.compact,
-                    onPressed: () {
-                      setState(() {
-                        for (final e in widget.group.entries) {
-                          _states[e.id] = false;
-                        }
-                      });
-                    },
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Divider(height: 1),
-            Expanded(
-              child: ListView.separated(
-                itemCount: filtered.length,
-                separatorBuilder: (_, _) => const Divider(height: 1, indent: 16),
-                itemBuilder: (context, index) {
-                  final ext = filtered[index];
-                  final enabled = _states[ext.id] ?? false;
-                  return SwitchListTile(
-                    dense: true,
-                    value: enabled,
-                    title: Text(
-                      LanguageCatalog.displayName(ext.lang),
-                      style: TextStyle(
-                        fontWeight:
-                            enabled ? FontWeight.w600 : FontWeight.normal,
-                      ),
-                    ),
-                    subtitle: Text(
-                      LanguageCatalog.shortCode(ext.lang),
-                      style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
-                    ),
-                    onChanged: (v) => setState(() => _states[ext.id] = v),
-                  );
-                },
-              ),
-            ),
-            const Divider(height: 1),
-            Container(
-              color: cs.surfaceContainerLow,
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-              child: Row(
-                children: [
-                  TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: cs.error),
-                    icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                    label: const Text('Hapus Paket'),
-                    onPressed: () async {
-                      await ref
-                          .read(installedExtensionsProvider.notifier)
-                          .uninstall(widget.group.primary.id);
-                      if (!context.mounted) return;
-                      Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('${widget.group.displayName} dihapus'),
-                        ),
-                      );
-                    },
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Batal'),
-                  ),
-                  const SizedBox(width: 6),
-                  FilledButton(
-                    onPressed: () async {
-                      await ref
-                          .read(installedExtensionsProvider.notifier)
-                          .setMultipleEnabled(_states);
-                      if (!context.mounted) return;
-                      Navigator.pop(context);
-                    },
-                    child: const Text('Simpan'),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  final ExtensionManifest manifest;
+  final String repoUrl;
 }
