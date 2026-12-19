@@ -123,11 +123,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               )
             : const Text('Library'),
         actions: [
-          IconButton(
-            tooltip: 'Pilih Beberapa',
-            icon: const Icon(Icons.checklist_rounded),
-            onPressed: () => setState(() => _selectMode = true),
-          ),
+          if (MediaQuery.sizeOf(context).width >= 600)
+            IconButton(
+              tooltip: 'Pilih Beberapa',
+              icon: const Icon(Icons.checklist_rounded),
+              onPressed: () => setState(() => _selectMode = true),
+            ),
           IconButton(
             tooltip: _searching ? 'Tutup pencarian' : 'Cari di Library',
             icon: Icon(_searching ? Icons.close : Icons.search),

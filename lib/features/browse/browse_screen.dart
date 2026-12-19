@@ -633,9 +633,8 @@ class _MultiLangSourceTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
       ),
-      trailing: Wrap(
-        spacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           PopupMenuButton<MangaSource>(
             tooltip: 'Pilih bahasa untuk ${group.displayName}',
@@ -676,10 +675,10 @@ class _MultiLangSourceTile extends StatelessWidget {
               );
             }).toList(),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
               decoration: BoxDecoration(
                 color: cs.surfaceContainerHighest.withValues(alpha: 0.75),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(16),
                 border: Border.all(
                   color: cs.outlineVariant.withValues(alpha: 0.45),
                 ),
@@ -690,37 +689,198 @@ class _MultiLangSourceTile extends StatelessWidget {
                   Text(
                     LanguageCatalog.shortCode(activeSource.lang),
                     style: const TextStyle(
-                      fontSize: 12,
+                      fontSize: 11.5,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(width: 2),
-                  const Icon(Icons.arrow_drop_down_rounded, size: 18),
+                  const Icon(Icons.arrow_drop_down_rounded, size: 16),
                 ],
               ),
             ),
           ),
-          if (!isCompact && activeSource.supportsLatest)
-            TextButton(
-              onPressed: () => _openSource(context, SourceBrowseMode.latest),
-              child: const Text('Terbaru'),
+          if (isCompact)
+            _buildSourceOverflowMenu(
+              context,
+              source: activeSource,
+              isPinned: isPinned,
+              onTogglePin: onTogglePin,
+              onOpenSettings: onOpenSettings,
+              onOpenLatest: activeSource.supportsLatest
+                  ? () => _openSource(context, SourceBrowseMode.latest)
+                  : null,
+            )
+          else ...[
+            const SizedBox(width: 6),
+            if (activeSource.supportsLatest)
+              TextButton(
+                onPressed: () => _openSource(context, SourceBrowseMode.latest),
+                child: const Text('Terbaru'),
+              ),
+            ..._sourceActionButtons(
+              context,
+              source: activeSource,
+              isPinned: isPinned,
+              onTogglePin: onTogglePin,
+              onOpenSettings: onOpenSettings,
             ),
-          ..._sourceActionButtons(
-            context,
-            source: activeSource,
-            isPinned: isPinned,
-            onTogglePin: onTogglePin,
-            onOpenSettings: onOpenSettings,
-          ),
-          FilledButton.tonal(
-            onPressed: () => _openSource(context, SourceBrowseMode.popular),
-            child: const Text('Buka'),
-          ),
+            const SizedBox(width: 4),
+            FilledButton.tonal(
+              onPressed: () => _openSource(context, SourceBrowseMode.popular),
+              child: const Text('Buka'),
+            ),
+          ],
         ],
       ),
       onTap: () => _openSource(context, SourceBrowseMode.popular),
+      onLongPress: () => _showSourceActionsSheet(
+        context,
+        title: group.displayName,
+        source: activeSource,
+        isPinned: isPinned,
+        onTogglePin: onTogglePin,
+        onOpenSettings: onOpenSettings,
+        onOpenLatest: activeSource.supportsLatest
+            ? () => _openSource(context, SourceBrowseMode.latest)
+            : null,
+      ),
     );
   }
+}
+
+enum _SourceOverflowAction { latest, settings, pin }
+
+Widget _buildSourceOverflowMenu(
+  BuildContext context, {
+  required MangaSource source,
+  required bool isPinned,
+  required VoidCallback onTogglePin,
+  required ValueChanged<MangaSource> onOpenSettings,
+  VoidCallback? onOpenLatest,
+}) {
+  final cs = Theme.of(context).colorScheme;
+  return PopupMenuButton<_SourceOverflowAction>(
+    tooltip: 'Opsi Source',
+    icon: const Icon(Icons.more_vert_rounded, size: 20),
+    padding: EdgeInsets.zero,
+    onSelected: (action) {
+      switch (action) {
+        case _SourceOverflowAction.latest:
+          onOpenLatest?.call();
+        case _SourceOverflowAction.settings:
+          onOpenSettings(source);
+        case _SourceOverflowAction.pin:
+          onTogglePin();
+      }
+    },
+    itemBuilder: (_) => [
+      PopupMenuItem<_SourceOverflowAction>(
+        value: _SourceOverflowAction.pin,
+        child: Row(
+          children: [
+            Icon(
+              isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+              size: 18,
+              color: isPinned ? cs.primary : null,
+            ),
+            const SizedBox(width: 10),
+            Text(isPinned ? 'Lepas Pin' : 'Pin ke atas'),
+          ],
+        ),
+      ),
+      if (source is SuwayomiSource)
+        const PopupMenuItem<_SourceOverflowAction>(
+          value: _SourceOverflowAction.settings,
+          child: Row(
+            children: [
+              Icon(Icons.settings_outlined, size: 18),
+              SizedBox(width: 10),
+              Text('Pengaturan Source'),
+            ],
+          ),
+        ),
+      if (onOpenLatest != null)
+        const PopupMenuItem<_SourceOverflowAction>(
+          value: _SourceOverflowAction.latest,
+          child: Row(
+            children: [
+              Icon(Icons.new_releases_outlined, size: 18),
+              SizedBox(width: 10),
+              Text('Buka Terbaru'),
+            ],
+          ),
+        ),
+    ],
+  );
+}
+
+void _showSourceActionsSheet(
+  BuildContext context, {
+  required String title,
+  required MangaSource source,
+  required bool isPinned,
+  required VoidCallback onTogglePin,
+  required ValueChanged<MangaSource> onOpenSettings,
+  VoidCallback? onOpenLatest,
+}) {
+  final cs = Theme.of(context).colorScheme;
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetCtx) => SafeArea(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 6),
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(sheetCtx)
+                  .textTheme
+                  .titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
+            ),
+          ),
+          ListTile(
+            contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+            leading: Icon(
+              isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+              color: isPinned ? cs.primary : null,
+            ),
+            title: Text(isPinned ? 'Lepas Pin' : 'Pin ke atas'),
+            onTap: () {
+              Navigator.pop(sheetCtx);
+              onTogglePin();
+            },
+          ),
+          if (source is SuwayomiSource)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              leading: const Icon(Icons.settings_outlined),
+              title: const Text('Pengaturan Source'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                onOpenSettings(source);
+              },
+            ),
+          if (onOpenLatest != null)
+            ListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              leading: const Icon(Icons.new_releases_outlined),
+              title: const Text('Buka Terbaru'),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                onOpenLatest();
+              },
+            ),
+          const SizedBox(height: 10),
+        ],
+      ),
+    ),
+  );
 }
 
 /// Pin/unpin + (Suwayomi only) per-extension settings buttons.
@@ -858,49 +1018,77 @@ class _SourceTile extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
       ),
-      trailing: Wrap(
-        spacing: 6,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          if (onTogglePin != null)
-            ..._sourceActionButtons(
+      trailing: () {
+        final isCompact = MediaQuery.sizeOf(context).width < 520;
+        if (isCompact) {
+          if (onTogglePin != null) {
+            return _buildSourceOverflowMenu(
               context,
               source: source,
               isPinned: isPinned,
               onTogglePin: onTogglePin!,
               onOpenSettings: onOpenSettings ?? (_) {},
-            ),
-          if (source.supportsLatest &&
-              (onTogglePin == null ||
-                  MediaQuery.sizeOf(context).width >= 520))
-            TextButton(
+              onOpenLatest: source.supportsLatest
+                  ? () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => SourceBrowseScreen(
+                            source: source,
+                            initialMode: SourceBrowseMode.latest,
+                          ),
+                        ),
+                      );
+                    }
+                  : null,
+            );
+          }
+          return Icon(
+            Icons.chevron_right_rounded,
+            color: cs.onSurfaceVariant,
+          );
+        }
+        return Wrap(
+          spacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if (onTogglePin != null)
+              ..._sourceActionButtons(
+                context,
+                source: source,
+                isPinned: isPinned,
+                onTogglePin: onTogglePin!,
+                onOpenSettings: onOpenSettings ?? (_) {},
+              ),
+            if (source.supportsLatest)
+              TextButton(
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SourceBrowseScreen(
+                        source: source,
+                        initialMode: SourceBrowseMode.latest,
+                      ),
+                    ),
+                  );
+                },
+                child: const Text('Terbaru'),
+              ),
+            FilledButton.tonal(
               onPressed: () {
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(
                     builder: (_) => SourceBrowseScreen(
                       source: source,
-                      initialMode: SourceBrowseMode.latest,
+                      initialMode: SourceBrowseMode.popular,
                     ),
                   ),
                 );
               },
-              child: const Text('Terbaru'),
+              child: const Text('Buka'),
             ),
-          FilledButton.tonal(
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => SourceBrowseScreen(
-                    source: source,
-                    initialMode: SourceBrowseMode.popular,
-                  ),
-                ),
-              );
-            },
-            child: const Text('Buka'),
-          ),
-        ],
-      ),
+          ],
+        );
+      }(),
       onTap: () {
         Navigator.of(context).push(
           MaterialPageRoute<void>(
@@ -911,6 +1099,28 @@ class _SourceTile extends StatelessWidget {
           ),
         );
       },
+      onLongPress: onTogglePin == null
+          ? null
+          : () => _showSourceActionsSheet(
+                context,
+                title: source.name,
+                source: source,
+                isPinned: isPinned,
+                onTogglePin: onTogglePin!,
+                onOpenSettings: onOpenSettings ?? (_) {},
+                onOpenLatest: source.supportsLatest
+                    ? () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => SourceBrowseScreen(
+                              source: source,
+                              initialMode: SourceBrowseMode.latest,
+                            ),
+                          ),
+                        );
+                      }
+                    : null,
+              ),
     );
   }
 }

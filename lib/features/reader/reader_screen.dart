@@ -1333,6 +1333,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   Widget _buildBottomOverlay(BuildContext context) {
     final total = _pages.length;
+    final isCompact = MediaQuery.sizeOf(context).width < 520;
     return Positioned(
       bottom: 0,
       left: 0,
@@ -1392,79 +1393,41 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     ],
                   ),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                  key: const ValueKey('reader-bottom-controls'),
+                  mainAxisAlignment: isCompact
+                      ? MainAxisAlignment.spaceBetween
+                      : MainAxisAlignment.spaceEvenly,
                   children: [
-                    TextButton.icon(
-                      onPressed: () => _showQuickReaderSettings(context),
-                      icon: const Icon(
-                        Icons.view_carousel_outlined,
-                        color: Colors.white70,
-                        size: 18,
-                      ),
-                      label: Text(
-                        _activeMode.label,
-                        style: const TextStyle(
+                    Flexible(
+                      child: TextButton.icon(
+                        style: TextButton.styleFrom(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: isCompact ? 8 : 12,
+                            vertical: 6,
+                          ),
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _showQuickReaderSettings(context),
+                        icon: const Icon(
+                          Icons.view_carousel_outlined,
                           color: Colors.white70,
-                          fontSize: 12,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _activeMode.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ),
                     if (_activeMode == ReaderMode.webtoon)
-                      _buildAutoScrollControls(),
-                    if (_activeMode == ReaderMode.webtoon)
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: 'Perkecil',
-                            icon: const Icon(
-                              Icons.zoom_out,
-                              color: Colors.white70,
-                              size: 20,
-                            ),
-                            onPressed: () => setState(
-                              () => _webtoonZoom = (_webtoonZoom - 0.15).clamp(
-                                0.7,
-                                2.5,
-                              ),
-                            ),
-                          ),
-                          InkWell(
-                            borderRadius: BorderRadius.circular(8),
-                            onTap: () => setState(() {
-                              _webtoonZoom = 1.0;
-                              _resetWebtoonPinch(notify: false);
-                            }),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 4,
-                              ),
-                              child: Text(
-                                '${(_webtoonZoom * _webtoonPinchScale * 100).round()}%',
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Perbesar',
-                            icon: const Icon(
-                              Icons.zoom_in,
-                              color: Colors.white70,
-                              size: 20,
-                            ),
-                            onPressed: () => setState(
-                              () => _webtoonZoom = (_webtoonZoom + 0.15).clamp(
-                                0.7,
-                                2.5,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      _buildAutoScrollControls(compact: isCompact),
+                    if (_activeMode == ReaderMode.webtoon && !isCompact)
+                      _buildWebtoonZoomControls(),
                   ],
                 ),
               ],
@@ -1475,24 +1438,86 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
-  Widget _buildAutoScrollControls() {
+  Widget _buildWebtoonZoomControls({
+    Color iconColor = Colors.white70,
+    Color textColor = Colors.white70,
+    VoidCallback? onChanged,
+  }) {
+    return Row(
+      key: const ValueKey('reader-webtoon-zoom-controls'),
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Perkecil',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.zoom_out, color: iconColor, size: 20),
+          onPressed: () {
+            setState(
+              () => _webtoonZoom = (_webtoonZoom - 0.15).clamp(0.7, 2.5),
+            );
+            onChanged?.call();
+          },
+        ),
+        InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: () {
+            setState(() {
+              _webtoonZoom = 1.0;
+              _resetWebtoonPinch(notify: false);
+            });
+            onChanged?.call();
+          },
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+            child: Text(
+              '${(_webtoonZoom * _webtoonPinchScale * 100).round()}%',
+              style: TextStyle(color: textColor, fontSize: 12),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'Perbesar',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(Icons.zoom_in, color: iconColor, size: 20),
+          onPressed: () {
+            setState(
+              () => _webtoonZoom = (_webtoonZoom + 0.15).clamp(0.7, 2.5),
+            );
+            onChanged?.call();
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAutoScrollControls({bool compact = false}) {
+    final btnConstraints = compact
+        ? const BoxConstraints(minWidth: 32, minHeight: 32)
+        : null;
+    final btnPadding = compact ? const EdgeInsets.all(4) : null;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
           tooltip: _autoScrolling ? 'Jeda Auto-Scroll (P)' : 'Auto-Scroll (P)',
+          constraints: compact
+              ? const BoxConstraints(minWidth: 36, minHeight: 36)
+              : null,
+          padding: btnPadding,
           icon: Icon(
             _autoScrolling
                 ? Icons.pause_circle_filled_rounded
                 : Icons.play_circle_outline_rounded,
             color: Colors.white,
-            size: 24,
+            size: compact ? 22 : 24,
           ),
           onPressed: _toggleAutoScroll,
         ),
         IconButton(
           tooltip: 'Lebih lambat',
           visualDensity: VisualDensity.compact,
+          constraints: btnConstraints,
+          padding: btnPadding,
           icon: const Icon(Icons.remove, color: Colors.white70, size: 18),
           onPressed: _autoScrollLevel > 1
               ? () => _setAutoScrollLevel(_autoScrollLevel - 1)
@@ -1505,6 +1530,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         IconButton(
           tooltip: 'Lebih cepat',
           visualDensity: VisualDensity.compact,
+          constraints: btnConstraints,
+          padding: btnPadding,
           icon: const Icon(Icons.add, color: Colors.white70, size: 18),
           onPressed: _autoScrollLevel < 10
               ? () => _setAutoScrollLevel(_autoScrollLevel + 1)
@@ -1663,7 +1690,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     setSheetState(() {});
                   },
                 ),
-                if (_activeMode == ReaderMode.webtoon)
+                if (_activeMode == ReaderMode.webtoon) ...[
                   _sliderRow(
                     context,
                     icon: Icons.speed_rounded,
@@ -1679,6 +1706,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     },
                     onChangeEnd: (v) => _setAutoScrollLevel(v),
                   ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.zoom_in_rounded, size: 20),
+                      const SizedBox(width: 8),
+                      const Expanded(child: Text('Zoom Webtoon')),
+                      _buildWebtoonZoomControls(
+                        iconColor: Theme.of(context).colorScheme.onSurface,
+                        textColor: Theme.of(context).colorScheme.onSurface,
+                        onChanged: () => setSheetState(() {}),
+                      ),
+                    ],
+                  ),
+                ],
                 if (Platform.isAndroid) ...[
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
@@ -1716,11 +1757,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     },
                   ),
                 ],
-                const SizedBox(height: 8),
-                Text(
-                  'Shortcut Windows: Panah / A-D (halaman), W-S (scroll), PageUp/PageDown (chapter), Space/F (HUD), P (auto-scroll), +/- (zoom), Esc (keluar).',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
+                if (Platform.isWindows) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Shortcut Windows: Panah / A-D (halaman), W-S (scroll), PageUp/PageDown (chapter), Space/F (HUD), P (auto-scroll), +/- (zoom), Esc (keluar).',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
               ],
             ),
           ),
