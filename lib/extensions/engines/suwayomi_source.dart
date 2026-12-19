@@ -359,7 +359,7 @@ class SuwayomiSource extends MangaSource {
       final suwayomiId = (m['id'] as num?)?.toInt() ?? 0;
       final urlKey = 'suwayomi::$suwayomiId';
       final genres = (m['genre'] as List?)
-              ?.map((e) => e.toString())
+              ?.map((e) => MangaMetadataParser.repairMojibake(e.toString()))
               .where((e) => e.isNotEmpty)
               .toList() ??
           const <String>[];
@@ -368,10 +368,18 @@ class SuwayomiSource extends MangaSource {
         id: Manga.buildId(id, urlKey),
         sourceId: id,
         url: urlKey,
-        title: (m['title'] ?? 'Tanpa Judul').toString(),
-        author: (m['author'] ?? '').toString(),
-        artist: (m['artist'] ?? '').toString(),
-        description: (m['description'] ?? '').toString(),
+        title: MangaMetadataParser.repairMojibake(
+          (m['title'] ?? 'Tanpa Judul').toString(),
+        ),
+        author: MangaMetadataParser.repairMojibake(
+          (m['author'] ?? '').toString(),
+        ),
+        artist: MangaMetadataParser.repairMojibake(
+          (m['artist'] ?? '').toString(),
+        ),
+        description: MangaMetadataParser.repairMojibake(
+          (m['description'] ?? '').toString(),
+        ),
         genres: genres,
         status: MangaStatus.fromString(m['status']?.toString()),
         thumbnailUrl: _bridge.resolveUrl((m['thumbnailUrl'] ?? '').toString()),
@@ -423,7 +431,7 @@ class SuwayomiSource extends MangaSource {
 
     if (m == null) return manga;
     final genres = (m['genre'] as List?)
-            ?.map((e) => e.toString())
+            ?.map((e) => MangaMetadataParser.repairMojibake(e.toString()))
             .where((e) => e.isNotEmpty)
             .toList() ??
         manga.genres;
@@ -431,20 +439,28 @@ class SuwayomiSource extends MangaSource {
     final thumb = _bridge.resolveUrl((m['thumbnailUrl'] ?? '').toString());
     final updated = manga.copyWith(
       title: (m['title']?.toString().trim().isNotEmpty ?? false)
-          ? m['title'].toString().trim()
-          : manga.title,
-      author: (m['author'] ?? manga.author).toString(),
-      artist: (m['artist'] ?? manga.artist).toString(),
-      description: (m['description'] ?? manga.description).toString(),
+          ? MangaMetadataParser.repairMojibake(m['title'].toString().trim())
+          : MangaMetadataParser.repairMojibake(manga.title),
+      author: MangaMetadataParser.repairMojibake(
+        (m['author'] ?? manga.author).toString(),
+      ),
+      artist: MangaMetadataParser.repairMojibake(
+        (m['artist'] ?? manga.artist).toString(),
+      ),
+      description: MangaMetadataParser.repairMojibake(
+        (m['description'] ?? manga.description).toString(),
+      ),
       genres: genres,
       status: MangaStatus.fromString(m['status']?.toString()),
       thumbnailUrl: thumb.isNotEmpty ? thumb : manga.thumbnailUrl,
     );
-    final parsedMeta = MangaMetadataParser.parse(updated);
+    final parsedMeta = MangaMetadataParser.parse(
+      updated.copyWith(originalTitle: ''),
+    );
     return updated.copyWith(
       originalTitle: parsedMeta.originalTitle.isNotEmpty
           ? parsedMeta.originalTitle
-          : updated.originalTitle,
+          : MangaMetadataParser.repairMojibake(updated.originalTitle),
       rating: parsedMeta.rating.isNotEmpty ? parsedMeta.rating : updated.rating,
     );
   }
@@ -498,9 +514,13 @@ class SuwayomiSource extends MangaSource {
           id: Chapter.buildId(mangaId, chUrl),
           mangaId: mangaId,
           url: chUrl,
-          name: (c['name'] ?? 'Chapter').toString(),
+          name: MangaMetadataParser.repairMojibake(
+            (c['name'] ?? 'Chapter').toString(),
+          ),
           chapterNumber: (c['chapterNumber'] as num?)?.toDouble() ?? -1.0,
-          scanlator: (c['scanlator'] ?? '').toString(),
+          scanlator: MangaMetadataParser.repairMojibake(
+            (c['scanlator'] ?? '').toString(),
+          ),
           uploadedAt: uploadedAt,
           totalPages: (c['pageCount'] as num?)?.toInt() ?? 0,
           sourceOrder: (c['sourceOrder'] as num?)?.toInt() ?? 0,

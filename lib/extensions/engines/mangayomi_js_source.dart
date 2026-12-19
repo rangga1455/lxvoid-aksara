@@ -6,6 +6,7 @@ import 'package:flutter_js_runtime/flutter_js.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import '../../core/utils/manga_metadata_parser.dart';
 import '../../core/utils/security_guard.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
@@ -519,7 +520,9 @@ $_scriptSource
       if (entry is! Map) continue;
       final link = (entry['link'] ?? entry['url'] ?? '').toString().trim();
       if (link.isEmpty) continue;
-      final title = (entry['name'] ?? entry['title'] ?? link).toString().trim();
+      final title = MangaMetadataParser.repairMojibake(
+        (entry['name'] ?? entry['title'] ?? link).toString().trim(),
+      );
       final cover = _resolveUrl(
         (entry['imageUrl'] ?? entry['cover'] ?? '').toString(),
       );
@@ -541,10 +544,18 @@ $_scriptSource
     final raw = await _invokeMethod('getDetail', [manga.url]);
     if (raw is! Map) return manga;
 
-    final title = (raw['name'] ?? '').toString().trim();
-    final desc = (raw['description'] ?? '').toString().trim();
-    final author = (raw['author'] ?? '').toString().trim();
-    final artist = (raw['artist'] ?? '').toString().trim();
+    final title = MangaMetadataParser.repairMojibake(
+      (raw['name'] ?? '').toString().trim(),
+    );
+    final desc = MangaMetadataParser.repairMojibake(
+      (raw['description'] ?? '').toString().trim(),
+    );
+    final author = MangaMetadataParser.repairMojibake(
+      (raw['author'] ?? '').toString().trim(),
+    );
+    final artist = MangaMetadataParser.repairMojibake(
+      (raw['artist'] ?? '').toString().trim(),
+    );
     final cover = _resolveUrl((raw['imageUrl'] ?? '').toString());
     final rawGenres = raw['genre'] ?? raw['genres'];
     final genres = rawGenres is List

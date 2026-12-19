@@ -135,7 +135,9 @@ class NativeMihonSource extends MangaSource {
       if (item is! Map) continue;
       final m = item.map((k, v) => MapEntry(k.toString(), v));
       final chUrl = (m['url'] ?? '').toString().trim();
-      final chName = (m['name'] ?? '').toString().trim();
+      final chName = MangaMetadataParser.repairMojibake(
+        (m['name'] ?? '').toString().trim(),
+      );
       final rawNum = (m['chapterNumber'] as num?)?.toDouble() ?? -1.0;
       final dateMs = (m['dateUpload'] as num?)?.toInt() ?? 0;
 
@@ -146,7 +148,9 @@ class NativeMihonSource extends MangaSource {
           url: chUrl,
           name: chName.isNotEmpty ? chName : 'Chapter ${i + 1}',
           chapterNumber: rawNum >= 0 ? rawNum : (rawList.length - i).toDouble(),
-          scanlator: (m['scanlator'] ?? '').toString(),
+          scanlator: MangaMetadataParser.repairMojibake(
+            (m['scanlator'] ?? '').toString(),
+          ),
           uploadedAt: dateMs,
           sourceOrder: i,
         ),
@@ -189,10 +193,12 @@ class NativeMihonSource extends MangaSource {
       final m = raw.map((k, v) => MapEntry(k.toString(), v));
       final mangaUrl = (m['url'] ?? '').toString().trim();
       if (mangaUrl.isEmpty) continue;
-      final title = (m['title'] ?? 'Tanpa Judul').toString().trim();
+      final title = MangaMetadataParser.repairMojibake(
+        (m['title'] ?? 'Tanpa Judul').toString().trim(),
+      );
       final thumb = (m['thumbnailUrl'] ?? '').toString().trim();
       final genres = ((m['genres'] as List?) ?? const [])
-          .map((e) => e.toString().trim())
+          .map((e) => MangaMetadataParser.repairMojibake(e.toString().trim()))
           .where((e) => e.isNotEmpty)
           .toList();
 
@@ -203,9 +209,15 @@ class NativeMihonSource extends MangaSource {
           url: mangaUrl,
           title: title.isNotEmpty ? title : 'Tanpa Judul',
           thumbnailUrl: thumb,
-          author: (m['author'] ?? '').toString(),
-          artist: (m['artist'] ?? '').toString(),
-          description: (m['description'] ?? '').toString(),
+          author: MangaMetadataParser.repairMojibake(
+            (m['author'] ?? '').toString(),
+          ),
+          artist: MangaMetadataParser.repairMojibake(
+            (m['artist'] ?? '').toString(),
+          ),
+          description: MangaMetadataParser.repairMojibake(
+            (m['description'] ?? '').toString(),
+          ),
           genres: genres,
           status: _parseMihonStatus(m['status']),
         ),
@@ -216,31 +228,43 @@ class NativeMihonSource extends MangaSource {
   }
 
   Manga _mergeMangaDetails(Manga base, Map<String, dynamic> raw) {
-    final title = (raw['title'] ?? '').toString().trim();
+    final title = MangaMetadataParser.repairMojibake(
+      (raw['title'] ?? '').toString().trim(),
+    );
     final thumb = (raw['thumbnailUrl'] ?? '').toString().trim();
-    final author = (raw['author'] ?? '').toString().trim();
-    final artist = (raw['artist'] ?? '').toString().trim();
-    final description = (raw['description'] ?? '').toString().trim();
+    final author = MangaMetadataParser.repairMojibake(
+      (raw['author'] ?? '').toString().trim(),
+    );
+    final artist = MangaMetadataParser.repairMojibake(
+      (raw['artist'] ?? '').toString().trim(),
+    );
+    final description = MangaMetadataParser.repairMojibake(
+      (raw['description'] ?? '').toString().trim(),
+    );
     final genres = ((raw['genres'] as List?) ?? const [])
-        .map((e) => e.toString().trim())
+        .map((e) => MangaMetadataParser.repairMojibake(e.toString().trim()))
         .where((e) => e.isNotEmpty)
         .toList();
     final status = _parseMihonStatus(raw['status']);
 
     final updated = base.copyWith(
-      title: title.isNotEmpty ? title : base.title,
+      title: title.isNotEmpty ? title : MangaMetadataParser.repairMojibake(base.title),
       thumbnailUrl: thumb.isNotEmpty ? thumb : base.thumbnailUrl,
-      author: author.isNotEmpty ? author : base.author,
-      artist: artist.isNotEmpty ? artist : base.artist,
-      description: description.isNotEmpty ? description : base.description,
+      author: author.isNotEmpty ? author : MangaMetadataParser.repairMojibake(base.author),
+      artist: artist.isNotEmpty ? artist : MangaMetadataParser.repairMojibake(base.artist),
+      description: description.isNotEmpty
+          ? description
+          : MangaMetadataParser.repairMojibake(base.description),
       genres: genres.isNotEmpty ? genres : base.genres,
       status: status != MangaStatus.unknown ? status : base.status,
     );
-    final parsedMeta = MangaMetadataParser.parse(updated);
+    final parsedMeta = MangaMetadataParser.parse(
+      updated.copyWith(originalTitle: ''),
+    );
     return updated.copyWith(
       originalTitle: parsedMeta.originalTitle.isNotEmpty
           ? parsedMeta.originalTitle
-          : updated.originalTitle,
+          : MangaMetadataParser.repairMojibake(updated.originalTitle),
       rating: parsedMeta.rating.isNotEmpty ? parsedMeta.rating : updated.rating,
     );
   }

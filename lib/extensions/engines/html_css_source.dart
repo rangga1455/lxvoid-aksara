@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import '../../core/utils/manga_metadata_parser.dart';
 import '../../core/utils/security_guard.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
@@ -158,7 +159,9 @@ class HtmlCssSource extends MangaSource {
       final resolvedUrl = _resolveUrl(rawUrl);
       if (resolvedUrl.isEmpty) continue;
 
-      final title = _extractText(el, titleSel);
+      final title = MangaMetadataParser.repairMojibake(
+        _extractText(el, titleSel),
+      );
       final cover = _resolveUrl(_extractAttr(el, coverSel, coverAttrs));
       items.add(
         Manga(
@@ -188,10 +191,15 @@ class HtmlCssSource extends MangaSource {
         .map((e) => e.toString())
         .toList();
 
-    final title = _extractText(body, (cfg['titleSelector'] ?? '').toString());
-    final desc =
-        _extractText(body, (cfg['descriptionSelector'] ?? '').toString());
-    final author = _extractText(body, (cfg['authorSelector'] ?? '').toString());
+    final title = MangaMetadataParser.repairMojibake(
+      _extractText(body, (cfg['titleSelector'] ?? '').toString()),
+    );
+    final desc = MangaMetadataParser.repairMojibake(
+      _extractText(body, (cfg['descriptionSelector'] ?? '').toString()),
+    );
+    final author = MangaMetadataParser.repairMojibake(
+      _extractText(body, (cfg['authorSelector'] ?? '').toString()),
+    );
     final statusStr =
         _extractText(body, (cfg['statusSelector'] ?? '').toString());
     final cover = _resolveUrl(
