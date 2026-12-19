@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../core/utils/security_guard.dart';
 import '../models/enums.dart';
+import '../models/source_preference.dart';
 import 'doh_service.dart';
 import 'local_doh_socks5_proxy.dart';
 
@@ -568,5 +569,58 @@ class SuwayomiBridgeService {
         isNsfw: cw.contains('NSFW') || cw.contains('ADULT'),
       );
     }).toList();
+  }
+
+  // ==================== PER-SOURCE PREFERENCES ====================
+
+  /// Reads a Mihon source's `ConfigurableSource` preferences (mirror/domain,
+  /// image quality, ...). Returns an empty list for non-configurable sources.
+  Future<List<SourcePreference>> fetchSourcePreferences(String sourceId) async {
+    final data = await graphql(
+      '''
+      query SourcePreferences(\$id: LongString!) {
+        source(id: \$id) {
+          id
+          isConfigurable
+          preferences {
+            ${SourcePreference.graphqlSelection}
+          }
+        }
+      }
+      ''',
+      variables: {'id': sourceId},
+    );
+    final source = data['source'];
+    if (source is! Map) return const [];
+    return SourcePreference.parseList(source['preferences']);
+  }
+
+  /// Persists one preference change via `updateSourcePreference` and returns
+  /// the refreshed preference list (other preferences may depend on it).
+  Future<List<SourcePreference>> updateSourcePreference({
+    required String sourceId,
+    required SourcePreference preference,
+    required Object value,
+  }) async {
+    final data = await graphql(
+      '''
+      mutation UpdateSourcePreference(\$input: UpdateSourcePreferenceInput!) {
+        updateSourcePreference(input: \$input) {
+          preferences {
+            ${SourcePreference.graphqlSelection}
+          }
+        }
+      }
+      ''',
+      variables: {
+        'input': {
+          'source': sourceId,
+          'change': preference.changeFor(value),
+        },
+      },
+    );
+    final payload = data['updateSourcePreference'];
+    if (payload is! Map) return fetchSourcePreferences(sourceId);
+    return SourcePreference.parseList(payload['preferences']);
   }
 }

@@ -1,5 +1,6 @@
 package com.komiflow.komiflow
 
+import android.view.KeyEvent
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -8,7 +9,14 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     companion object {
         private const val SECURITY_CHANNEL = "com.lxvoid.aksara/security"
+        private const val READER_CHANNEL = "com.lxvoid.aksara/reader"
     }
+
+    private var readerChannel: MethodChannel? = null
+
+    /** True only while the reader is open AND the user enabled volume-key paging. */
+    @Volatile
+    private var volumeKeyNavigation = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -31,5 +39,49 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        readerChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            READER_CHANNEL
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "setVolumeKeyNavigation" -> {
+                        volumeKeyNavigation = call.argument<Boolean>("enabled") ?: false
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        readerChannel?.setMethodCallHandler(null)
+        readerChannel = null
+        volumeKeyNavigation = false
+        super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private fun isVolumeKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
+
+    // Flutter forwards key events to the framework first; events it does not
+    // handle come back here. Consume volume keys only while the reader asked
+    // for it, so the system volume works normally everywhere else.
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (volumeKeyNavigation && isVolumeKey(keyCode)) {
+            val direction = if (keyCode == KeyEvent.KEYCODE_VOLUME_UP) "up" else "down"
+            readerChannel?.invokeMethod("volumeKey", direction)
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    override fun onKeyUp(keyCode: Int, event: KeyEvent?): Boolean {
+        if (volumeKeyNavigation && isVolumeKey(keyCode)) {
+            return true
+        }
+        return super.onKeyUp(keyCode, event)
     }
 }

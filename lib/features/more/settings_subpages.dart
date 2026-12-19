@@ -460,7 +460,120 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             ],
           ),
         ),
+        const Divider(),
+        _sectionHeader(context, 'Transisi, Auto-Scroll & Filter Malam'),
+        SwitchListTile(
+          secondary: const Icon(Icons.auto_stories_outlined),
+          title: const Text('Kartu Transisi Chapter'),
+          subtitle: const Text(
+            'Tampilkan "Selesai Ch. X → Lanjut Ch. Y" di awal/akhir chapter',
+          ),
+          value: settings.showChapterTransition,
+          onChanged: (v) => notifier
+              .updateSettings((s) => s.copyWith(showChapterTransition: v)),
+        ),
+        _readerPercentSlider(
+          context,
+          title: 'Kecepatan Auto-Scroll Webtoon',
+          valueLabel: 'Kec. ${settings.autoScrollSpeed}',
+          value: settings.autoScrollSpeed,
+          min: 1,
+          max: 10,
+          onChanged: (v) =>
+              notifier.updateSettings((s) => s.copyWith(autoScrollSpeed: v)),
+        ),
+        _readerPercentSlider(
+          context,
+          title: 'Redup Malam (Dimmer)',
+          valueLabel: '${settings.readerDimPercent}%',
+          value: settings.readerDimPercent,
+          min: 0,
+          max: 80,
+          onChanged: (v) =>
+              notifier.updateSettings((s) => s.copyWith(readerDimPercent: v)),
+        ),
+        _readerPercentSlider(
+          context,
+          title: 'Filter Warna Hangat (Blue-Light)',
+          valueLabel: '${settings.readerTintPercent}%',
+          value: settings.readerTintPercent,
+          min: 0,
+          max: 100,
+          onChanged: (v) =>
+              notifier.updateSettings((s) => s.copyWith(readerTintPercent: v)),
+        ),
+        if (Platform.isAndroid) ...[
+          const Divider(),
+          _sectionHeader(context, 'Kontrol Android'),
+          SwitchListTile(
+            secondary: const Icon(Icons.volume_up_outlined),
+            title: const Text('Ganti Halaman dengan Tombol Volume'),
+            subtitle: const Text('Volume bawah = berikutnya, atas = sebelumnya'),
+            value: settings.volumeKeyNavigation,
+            onChanged: (v) => notifier
+                .updateSettings((s) => s.copyWith(volumeKeyNavigation: v)),
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.swap_vert_rounded),
+            title: const Text('Balik Arah Tombol Volume'),
+            value: settings.invertVolumeKeys,
+            onChanged: settings.volumeKeyNavigation
+                ? (v) => notifier
+                    .updateSettings((s) => s.copyWith(invertVolumeKeys: v))
+                : null,
+          ),
+          SwitchListTile(
+            secondary: const Icon(Icons.fullscreen_rounded),
+            title: const Text('Layar Penuh (Immersive)'),
+            subtitle: const Text(
+              'Sembunyikan status bar & navigasi saat HUD reader disembunyikan',
+            ),
+            value: settings.immersiveReader,
+            onChanged: (v) =>
+                notifier.updateSettings((s) => s.copyWith(immersiveReader: v)),
+          ),
+        ],
       ],
+    );
+  }
+
+  Widget _readerPercentSlider(
+    BuildContext context, {
+    required String title,
+    required String valueLabel,
+    required int value,
+    required int min,
+    required int max,
+    required ValueChanged<int> onChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(child: Text(title)),
+              Text(
+                valueLabel,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.primary,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          Slider(
+            value: value.clamp(min, max).toDouble(),
+            min: min.toDouble(),
+            max: max.toDouble(),
+            divisions: max - min,
+            label: valueLabel,
+            onChanged: (v) => onChanged(v.round()),
+          ),
+        ],
+      ),
     );
   }
 
@@ -548,6 +661,17 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           value: settings.autoDeleteReadDownloads,
           onChanged: (v) => notifier
               .updateSettings((s) => s.copyWith(autoDeleteReadDownloads: v)),
+        ),
+        SwitchListTile(
+          secondary: const Icon(Icons.folder_zip_outlined),
+          title: const Text('Simpan Unduhan sebagai .cbz'),
+          subtitle: const Text(
+            'Kemas tiap chapter jadi satu file arsip (lebih rapi & mudah dipindah). '
+            'Berlaku untuk unduhan berikutnya.',
+          ),
+          value: settings.downloadAsCbz,
+          onChanged: (v) =>
+              notifier.updateSettings((s) => s.copyWith(downloadAsCbz: v)),
         ),
       ],
     );
@@ -1194,7 +1318,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
           leading: const Icon(Icons.keyboard_outlined),
           title: const Text('Shortcut Keyboard Reader (Windows)'),
           subtitle: const Text(
-            'Panah / A-D: Halaman • W-S: Scroll • PageUp/Down: Chapter • Space/F: HUD • +/-/0: Zoom • Esc: Keluar',
+            'Panah / A-D: Halaman • W-S: Scroll • PageUp/Down: Chapter • Space/F: HUD • P: Auto-Scroll • +/-/0: Zoom • Esc: Keluar',
           ),
         ),
         ListTile(

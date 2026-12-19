@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -11,6 +12,7 @@ import '../../models/enums.dart';
 import '../../models/extension_models.dart';
 import '../../models/history_entry.dart';
 import '../../models/manga.dart';
+import '../../models/reading_stats.dart';
 import '../constants.dart';
 import '../utils/security_guard.dart';
 
@@ -507,6 +509,181 @@ class AppDatabase {
           );
         }
       } else {
+        await txn.delete(
+          'manga_categories',
+          where: 'manga_id = ?',
+          whereArgs: [mangaId],
+        );
+      }
+    });
+  }
+
+  // ==================== STATISTICS ====================
+
+  /// Aggregated reading statistics for the Statistics page.
+  Future<ReadingStats> getReadingStats({int genreLimit = 10}) async {
+    final db = await database;
+
+    final statusRows = await db.rawQuery('''
+      SELECT status, COUNT(*) AS cnt FROM manga
+      WHERE in_library = 1
+      GROUP BY status
+    ''');
+    final statusCounts = <MangaStatus, int>{};
+    var libraryCount = 0;
+    for (final row in statusRows) {
+      final st = MangaStatus.fromString(row['status'] as String?);
+      final cnt = (row['cnt'] as num?)?.toInt() ?? 0;
+      statusCounts[st] = (statusCounts[st] ?? 0) + cnt;
+      libraryCount += cnt;
+    }
+
+    final perManga = await db.rawQuery('''
+      SELECT
+        m.id,
+        COUNT(c.id) AS total,
+        COALESCE(SUM(CASE WHEN c.is_read = 1 THEN 1 ELSE 0 END), 0) AS read_cnt
+      FROM manga m
+      LEFT JOIN chapters c ON c.manga_id = m.id
+      WHERE m.in_library = 1
+      GROUP BY m.id
+    ''');
+    var totalChapters = 0;
+    var readChapters = 0;
+    var started = 0;
+    var finished = 0;
+    for (final row in perManga) {
+      final total = (row['total'] as num?)?.toInt() ?? 0;
+      final read = (row['read_cnt'] as num?)?.toInt() ?? 0;
+      totalChapters += total;
+      readChapters += read;
+      if (read > 0) started++;
+      if (total > 0 && read >= total) finished++;
+    }
+
+    final dlRow = await db.rawQuery(
+      'SELECT COUNT(*) AS cnt FROM chapters WHERE is_downloaded = 1',
+    );
+    final historyRow = await db.rawQuery(
+      'SELECT COUNT(DISTINCT manga_id) AS cnt FROM history',
+    );
+
+    final lastRows = await db.rawQuery('''
+      SELECT h.read_at, m.id AS manga_id, m.title, c.name AS chapter_name
+      FROM history h
+      INNER JOIN manga m ON m.id = h.manga_id
+      INNER JOIN chapters c ON c.id = h.chapter_id
+      ORDER BY h.read_at DESC
+      LIMIT 1
+    ''');
+    final lastRead = lastRows.isEmpty
+        ? null
+        : LastReadInfo(
+            mangaId: lastRows.first['manga_id'] as String,
+            mangaTitle: (lastRows.first['title'] ?? '').toString(),
+            chapterName: (lastRows.first['chapter_name'] ?? '').toString(),
+            readAt: (lastRows.first['read_at'] as num?)?.toInt() ?? 0,
+          );
+
+    final genreRows = await db.query(
+      'manga',
+      columns: ['genres_json'],
+      where: 'in_library = 1',
+    );
+    final genreLists = genreRows.map((row) {
+      try {
+        final decoded = jsonDecode((row['genres_json'] ?? '[]').toString());
+        if (decoded is List) return decoded.map((e) => e.toString()).toList();
+      } catch (_) {
+        // Malformed genre JSON: ignore this title's genres
+      }
+      return const <String>[];
+    });
+
+    return ReadingStats(
+      libraryCount: libraryCount,
+      statusCounts: statusCounts,
+      totalChapters: totalChapters,
+      readChapters: readChapters,
+      startedManga: started,
+      finishedManga: finished,
+      downloadedChapters: (dlRow.first['cnt'] as num?)?.toInt() ?? 0,
+      historyManga: (historyRow.first['cnt'] as num?)?.toInt() ?? 0,
+      lastRead: lastRead,
+      topGenres: ReadingStats.rankGenres(genreLists, limit: genreLimit),
+    );
+  }
+
+  // ==================== BATCH LIBRARY ACTIONS ====================
+
+  /// Replaces the categories of every manga in [mangaIds] in one transaction.
+  Future<void> setCategoriesForMangas(
+    List<String> mangaIds,
+    List<int> categoryIds,
+  ) async {
+    if (mangaIds.isEmpty) return;
+    final db = await database;
+    final targetCats = categoryIds.isNotEmpty ? categoryIds : const [1];
+    await db.transaction((txn) async {
+      for (final mangaId in mangaIds) {
+        await txn.delete(
+          'manga_categories',
+          where: 'manga_id = ?',
+          whereArgs: [mangaId],
+        );
+        for (final cid in targetCats) {
+          await txn.insert(
+            'manga_categories',
+            {'manga_id': mangaId, 'category_id': cid},
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+      }
+    });
+  }
+
+  /// Marks every chapter of [mangaIds] as read/unread. Uses plain UPDATEs (no
+  /// REPLACE) so reading history is never cascade-deleted. Returns the number
+  /// of chapters changed.
+  Future<int> markAllChaptersReadForMangas(
+    List<String> mangaIds,
+    bool isRead,
+  ) async {
+    if (mangaIds.isEmpty) return 0;
+    final db = await database;
+    var changed = 0;
+    await db.transaction((txn) async {
+      // Stay well below SQLite's bound-parameter limit
+      for (var i = 0; i < mangaIds.length; i += 400) {
+        final chunk = mangaIds.sublist(
+          i,
+          (i + 400).clamp(0, mangaIds.length),
+        );
+        final placeholders = List.filled(chunk.length, '?').join(',');
+        changed += await txn.rawUpdate(
+          'UPDATE chapters SET is_read = ?'
+          '${isRead ? '' : ', last_page_read = 0'} '
+          'WHERE manga_id IN ($placeholders) AND is_read != ?',
+          [isRead ? 1 : 0, ...chunk, isRead ? 1 : 0],
+        );
+      }
+    });
+    return changed;
+  }
+
+  /// Removes several manga from the Library (chapters, progress & history are
+  /// kept so re-adding later restores everything).
+  Future<void> removeMangasFromLibrary(List<String> mangaIds) async {
+    if (mangaIds.isEmpty) return;
+    final db = await database;
+    await db.transaction((txn) async {
+      for (final mangaId in mangaIds) {
+        await txn.update(
+          'manga',
+          {'in_library': 0},
+          where: 'id = ?',
+          whereArgs: [mangaId],
+        );
         await txn.delete(
           'manga_categories',
           where: 'manga_id = ?',

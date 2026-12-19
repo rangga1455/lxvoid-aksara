@@ -7,6 +7,7 @@ import '../../providers/app_providers.dart';
 import 'categories_screen.dart';
 import 'download_queue_screen.dart';
 import 'settings_screen.dart';
+import 'stats_screen.dart';
 
 class MoreScreen extends ConsumerWidget {
   const MoreScreen({super.key});
@@ -142,6 +143,22 @@ class MoreScreen extends ConsumerWidget {
                         Navigator.of(context).push(
                           MaterialPageRoute<void>(
                             builder: (_) => const DownloadQueueScreen(),
+                          ),
+                        );
+                      },
+                    ),
+                    const Divider(height: 1, indent: 56),
+                    ListTile(
+                      leading: const Icon(Icons.insights_rounded),
+                      title: const Text('Statistik'),
+                      subtitle: const Text(
+                        'Progres baca, status komik, unduhan & genre favorit',
+                      ),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const StatsScreen(),
                           ),
                         );
                       },
@@ -325,6 +342,8 @@ class MoreScreen extends ConsumerWidget {
             Text('• PageUp / PageDown : Chapter sebelumnya / berikutnya'),
             SizedBox(height: 6),
             Text('• Space / H / F : Tampilkan atau sembunyikan HUD'),
+            SizedBox(height: 6),
+            Text('• P : Mulai / jeda Auto-Scroll Webtoon'),
             SizedBox(height: 6),
             Text('• + / - / 0 : Perbesar / perkecil / reset zoom Webtoon'),
             SizedBox(height: 6),

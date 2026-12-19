@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/utils/language_catalog.dart';
+import '../../extensions/engines/suwayomi_source.dart';
 import '../../extensions/manga_source.dart';
 import '../../providers/app_providers.dart';
 import 'extensions_tab.dart';
@@ -10,6 +11,7 @@ import 'global_search_screen.dart';
 import 'migrate_tab.dart';
 import 'source_browse_screen.dart';
 import 'widgets/extension_language_picker.dart';
+import 'widgets/source_preferences_sheet.dart';
 
 class BrowseScreen extends ConsumerWidget {
   const BrowseScreen({super.key});
@@ -155,6 +157,9 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
     final enabledLangs =
         ref.watch(settingsProvider).value?.enabledExtensionLanguages ??
             const <String>[];
+    final pinnedIds =
+        (ref.watch(settingsProvider).value?.pinnedSourceGroups ?? const [])
+            .toSet();
     final cs = Theme.of(context).colorScheme;
 
     return installedAsync.when(
@@ -176,19 +181,31 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
             allOnlineGroups.length - langFilteredGroups.length;
 
         final q = _search.trim().toLowerCase();
-        final visibleGroups = q.isEmpty
-            ? langFilteredGroups
-            : langFilteredGroups.where((g) {
-                if (g.displayName.toLowerCase().contains(q)) return true;
-                return g.sources.any(
-                  (s) =>
-                      s.name.toLowerCase().contains(q) ||
-                      s.lang.toLowerCase().contains(q) ||
-                      LanguageCatalog.displayName(s.lang)
-                          .toLowerCase()
-                          .contains(q),
-                );
-              }).toList();
+        bool matchesSearch(_SourcePackageGroup g) {
+          if (q.isEmpty) return true;
+          if (g.displayName.toLowerCase().contains(q)) return true;
+          return g.sources.any(
+            (s) =>
+                s.name.toLowerCase().contains(q) ||
+                s.lang.toLowerCase().contains(q) ||
+                LanguageCatalog.displayName(s.lang).toLowerCase().contains(q),
+          );
+        }
+
+        // Pinned groups always show on top, even if the language filter hides
+        // their language (only the search box narrows them down).
+        final pinnedGroups = allOnlineGroups
+            .where((g) => pinnedIds.contains(g.groupId) && matchesSearch(g))
+            .toList()
+          ..sort(
+            (a, b) => a.displayName.toLowerCase().compareTo(
+                  b.displayName.toLowerCase(),
+                ),
+          );
+
+        final visibleGroups = langFilteredGroups
+            .where((g) => !pinnedIds.contains(g.groupId) && matchesSearch(g))
+            .toList();
 
         // Group packages by language section (multi-language packages sit cleanly under Multi / All ONCE!)
         final bySection = <String, List<_SourcePackageGroup>>{};
@@ -233,6 +250,39 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                   child: _SourceTile(source: local),
                 ),
                 const SizedBox(height: 16),
+                if (pinnedGroups.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      Icon(Icons.push_pin_rounded, size: 16, color: cs.primary),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: _sectionTitle(
+                          context,
+                          'Dipin (${pinnedGroups.length})',
+                          noBottomPadding: true,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Card(
+                    key: const ValueKey('pinned-sources-card'),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    child: Column(
+                      children: [
+                        for (var i = 0; i < pinnedGroups.length; i++) ...[
+                          if (i > 0) const Divider(height: 1, indent: 68),
+                          _buildGroupTile(
+                            context,
+                            pinnedGroups[i],
+                            enabledLangs: enabledLangs,
+                            isPinned: true,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ],
                 Row(
                   children: [
                     Expanded(
@@ -329,7 +379,7 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                     ),
                   ),
                 ],
-                if (visibleGroups.isEmpty)
+                if (visibleGroups.isEmpty && pinnedGroups.isEmpty)
                   Card(
                     margin: EdgeInsets.zero,
                     child: Padding(
@@ -393,6 +443,7 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                               context,
                               bySection[langKey]![i],
                               enabledLangs: enabledLangs,
+                              isPinned: false,
                             ),
                           ],
                         ],
@@ -407,13 +458,37 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
     );
   }
 
+  Future<void> _togglePin(String groupId) async {
+    await ref.read(settingsProvider.notifier).updateSettings((s) {
+      final next = [...s.pinnedSourceGroups];
+      if (!next.remove(groupId)) next.add(groupId);
+      return s.copyWith(pinnedSourceGroups: next);
+    });
+  }
+
+  void _openSourceSettings(MangaSource source) {
+    if (source is! SuwayomiSource || source.suwayomiSourceId.isEmpty) return;
+    showSourcePreferencesSheet(
+      context,
+      sourceId: source.suwayomiSourceId,
+      sourceName:
+          '${source.name} • ${LanguageCatalog.displayName(source.lang)}',
+    );
+  }
+
   Widget _buildGroupTile(
     BuildContext context,
     _SourcePackageGroup group, {
     required List<String> enabledLangs,
+    required bool isPinned,
   }) {
     if (!group.isMultiLanguage) {
-      return _SourceTile(source: group.sources.first);
+      return _SourceTile(
+        source: group.sources.first,
+        isPinned: isPinned,
+        onTogglePin: () => _togglePin(group.groupId),
+        onOpenSettings: _openSourceSettings,
+      );
     }
 
     final savedId = _selectedSourceIdByGroup[group.groupId];
@@ -424,6 +499,9 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
     return _MultiLangSourceTile(
       group: group,
       activeSource: activeSource,
+      isPinned: isPinned,
+      onTogglePin: () => _togglePin(group.groupId),
+      onOpenSettings: _openSourceSettings,
       onLanguageChanged: (src) {
         setState(() {
           _selectedSourceIdByGroup[group.groupId] = src.id;
@@ -455,11 +533,17 @@ class _MultiLangSourceTile extends StatelessWidget {
     required this.group,
     required this.activeSource,
     required this.onLanguageChanged,
+    required this.isPinned,
+    required this.onTogglePin,
+    required this.onOpenSettings,
   });
 
   final _SourcePackageGroup group;
   final MangaSource activeSource;
   final ValueChanged<MangaSource> onLanguageChanged;
+  final bool isPinned;
+  final VoidCallback onTogglePin;
+  final ValueChanged<MangaSource> onOpenSettings;
 
   void _openSource(BuildContext context, SourceBrowseMode mode) {
     Navigator.of(context).push(
@@ -621,6 +705,13 @@ class _MultiLangSourceTile extends StatelessWidget {
               onPressed: () => _openSource(context, SourceBrowseMode.latest),
               child: const Text('Terbaru'),
             ),
+          ..._sourceActionButtons(
+            context,
+            source: activeSource,
+            isPinned: isPinned,
+            onTogglePin: onTogglePin,
+            onOpenSettings: onOpenSettings,
+          ),
           FilledButton.tonal(
             onPressed: () => _openSource(context, SourceBrowseMode.popular),
             child: const Text('Buka'),
@@ -632,10 +723,50 @@ class _MultiLangSourceTile extends StatelessWidget {
   }
 }
 
+/// Pin/unpin + (Suwayomi only) per-extension settings buttons.
+List<Widget> _sourceActionButtons(
+  BuildContext context, {
+  required MangaSource source,
+  required bool isPinned,
+  required VoidCallback onTogglePin,
+  required ValueChanged<MangaSource> onOpenSettings,
+}) {
+  final cs = Theme.of(context).colorScheme;
+  return [
+    if (source is SuwayomiSource)
+      IconButton(
+        tooltip: 'Pengaturan Source',
+        visualDensity: VisualDensity.compact,
+        icon: const Icon(Icons.settings_outlined, size: 20),
+        onPressed: () => onOpenSettings(source),
+      ),
+    IconButton(
+      tooltip: isPinned ? 'Lepas Pin' : 'Pin ke atas',
+      visualDensity: VisualDensity.compact,
+      icon: Icon(
+        isPinned ? Icons.push_pin_rounded : Icons.push_pin_outlined,
+        size: 20,
+        color: isPinned ? cs.primary : null,
+      ),
+      onPressed: onTogglePin,
+    ),
+  ];
+}
+
 class _SourceTile extends StatelessWidget {
-  const _SourceTile({required this.source});
+  const _SourceTile({
+    required this.source,
+    this.isPinned = false,
+    this.onTogglePin,
+    this.onOpenSettings,
+  });
 
   final MangaSource source;
+  final bool isPinned;
+
+  /// Null for the built-in local source (cannot be pinned).
+  final VoidCallback? onTogglePin;
+  final ValueChanged<MangaSource>? onOpenSettings;
 
   String _cleanSubtitle() {
     if (source.isLocal) return 'Folder lokal & arsip .cbz / .zip';
@@ -729,8 +860,19 @@ class _SourceTile extends StatelessWidget {
       ),
       trailing: Wrap(
         spacing: 6,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          if (source.supportsLatest)
+          if (onTogglePin != null)
+            ..._sourceActionButtons(
+              context,
+              source: source,
+              isPinned: isPinned,
+              onTogglePin: onTogglePin!,
+              onOpenSettings: onOpenSettings ?? (_) {},
+            ),
+          if (source.supportsLatest &&
+              (onTogglePin == null ||
+                  MediaQuery.sizeOf(context).width >= 520))
             TextButton(
               onPressed: () {
                 Navigator.of(context).push(

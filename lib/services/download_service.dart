@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
+import 'package:archive/archive_io.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
@@ -193,9 +195,17 @@ class DownloadService {
         chapter.downloadPath,
         root.path,
       )) {
-        final dir = Directory(chapter.downloadPath);
-        if (await dir.exists()) {
-          await dir.delete(recursive: true);
+        if (isCbzPath(chapter.downloadPath)) {
+          // Packed chapter: delete only the single .cbz file
+          final file = File(chapter.downloadPath);
+          if (await file.exists()) {
+            await file.delete();
+          }
+        } else {
+          final dir = Directory(chapter.downloadPath);
+          if (await dir.exists()) {
+            await dir.delete(recursive: true);
+          }
         }
       }
     }
@@ -351,10 +361,27 @@ class DownloadService {
         );
       }
 
+      var finalPath = targetDir.path;
+      final settings = await _db.loadSettings();
+      if (settings.downloadAsCbz) {
+        final cbzPath = '${targetDir.path}.cbz';
+        if (!SecurityGuard.isStrictlyInsideDirectory(cbzPath, root.path)) {
+          throw const SecurityException(
+            'Path arsip .cbz keluar dari folder unduhan',
+          );
+        }
+        await packDirectoryAsCbz(
+          sourceDirPath: targetDir.path,
+          cbzPath: cbzPath,
+        );
+        await targetDir.delete(recursive: true);
+        finalPath = cbzPath;
+      }
+
       await _db.updateChapterDownloadStatus(
         chapterId: task.chapterId,
         isDownloaded: true,
-        downloadPath: targetDir.path,
+        downloadPath: finalPath,
         totalPages: downloadedCount,
       );
 
@@ -392,6 +419,55 @@ class DownloadService {
         ),
       );
     }
+  }
+
+  static bool isCbzPath(String path) =>
+      p.extension(path).toLowerCase() == '.cbz';
+
+  /// Packs the downloaded page images of [sourceDirPath] into a `.cbz`
+  /// (stored zip, images are already compressed) in a background isolate.
+  /// Writes to a temp file first so a crash never leaves a half-written
+  /// archive under the final name.
+  static Future<void> packDirectoryAsCbz({
+    required String sourceDirPath,
+    required String cbzPath,
+  }) {
+    return Isolate.run(() {
+      final files = Directory(sourceDirPath)
+          .listSync(followLinks: false)
+          .whereType<File>()
+          .where((f) {
+            final ext = p.extension(f.path).toLowerCase();
+            return const {
+              '.jpg',
+              '.jpeg',
+              '.png',
+              '.webp',
+              '.gif',
+              '.avif',
+              '.bmp',
+            }.contains(ext);
+          })
+          .toList()
+        ..sort((a, b) => p.basename(a.path).compareTo(p.basename(b.path)));
+      if (files.isEmpty) {
+        throw const FileSystemException('Tidak ada halaman untuk dikemas');
+      }
+
+      final tmpPath = '$cbzPath.part';
+      final encoder = ZipFileEncoder()
+        ..create(tmpPath, level: ZipFileEncoder.store);
+      try {
+        for (final f in files) {
+          encoder.addFileSync(f, p.basename(f.path));
+        }
+      } finally {
+        encoder.closeSync();
+      }
+      final existing = File(cbzPath);
+      if (existing.existsSync()) existing.deleteSync();
+      File(tmpPath).renameSync(cbzPath);
+    });
   }
 
   void _updateTask(

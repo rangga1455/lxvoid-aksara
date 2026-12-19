@@ -159,10 +159,22 @@ class MangaCard extends StatelessWidget {
     this.showInLibraryBadge = false,
     this.showChapterBadges = true,
     this.headers = const {},
+    this.onLongPress,
+    this.onSecondaryTap,
+    this.selected = false,
   });
 
   final Manga manga;
   final VoidCallback onTap;
+
+  /// Long-press (Android) — used by the Library to enter multi-select.
+  final VoidCallback? onLongPress;
+
+  /// Right-click (Windows/desktop) — used by the Library to toggle selection.
+  final VoidCallback? onSecondaryTap;
+
+  /// Highlights the card as part of a multi-selection.
+  final bool selected;
   final LibraryDisplayMode displayMode;
   final bool showInLibraryBadge;
   final bool showChapterBadges;
@@ -185,6 +197,8 @@ class MangaCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
+        onLongPress: onLongPress,
+        onSecondaryTap: onSecondaryTap,
         borderRadius: BorderRadius.circular(10),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -262,6 +276,32 @@ class MangaCard extends StatelessWidget {
                         ],
                       ),
                     ),
+                    if (selected) ...[
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: cs.primary.withValues(alpha: 0.35),
+                              border: Border.all(color: cs.primary, width: 3),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: 6,
+                        right: 6,
+                        child: CircleAvatar(
+                          radius: 12,
+                          backgroundColor: cs.primary,
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 16,
+                            color: cs.onPrimary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -287,8 +327,18 @@ class MangaCard extends StatelessWidget {
 
   Widget _buildListTile(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    return GestureDetector(
+      onSecondaryTap: onSecondaryTap,
+      child: _buildListTileBody(context, cs),
+    );
+  }
+
+  Widget _buildListTileBody(BuildContext context, ColorScheme cs) {
     return ListTile(
       onTap: onTap,
+      onLongPress: onLongPress,
+      selected: selected,
+      selectedTileColor: cs.primaryContainer.withValues(alpha: 0.55),
       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       leading: ClipRRect(
         borderRadius: BorderRadius.circular(6),

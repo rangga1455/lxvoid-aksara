@@ -10,6 +10,7 @@ import '../models/category.dart';
 import '../models/extension_models.dart';
 import '../models/history_entry.dart';
 import '../models/manga.dart';
+import '../models/reading_stats.dart';
 import '../services/backup_service.dart';
 import '../services/doh_service.dart';
 import '../services/download_service.dart';
@@ -233,6 +234,11 @@ final updatesProvider = FutureProvider<List<UpdateEntry>>((ref) async {
 
 final historyProvider = FutureProvider<List<HistoryEntry>>((ref) async {
   return ref.watch(databaseProvider).getHistoryEntries();
+});
+
+/// Reading statistics; auto-disposed so each visit to the page is fresh.
+final readingStatsProvider = FutureProvider.autoDispose<ReadingStats>((ref) {
+  return ref.watch(databaseProvider).getReadingStats();
 });
 
 class LibraryUpdateStateNotifier extends Notifier<LibraryUpdateProgress> {

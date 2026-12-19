@@ -1,8 +1,12 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/app_settings.dart';
 import '../../models/category.dart';
+import '../../models/chapter.dart';
 import '../../models/enums.dart';
 import '../../models/manga.dart';
 import '../../providers/app_providers.dart';
@@ -27,8 +31,67 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   bool _filterStarted = false;
   int _selectedCategoryIndex = 0;
 
+  // ==================== MULTI-SELECT ====================
+  final Set<String> _selectedIds = {};
+  bool _selectMode = false; // entered via the "Pilih" button (desktop)
+  bool _batchBusy = false;
+  List<Manga> _visibleManga = const [];
+
+  bool get _selectionMode => _selectMode || _selectedIds.isNotEmpty;
+
+  void _toggleSelection(Manga manga) {
+    setState(() {
+      if (!_selectedIds.remove(manga.id)) _selectedIds.add(manga.id);
+    });
+  }
+
+  void _exitSelection() {
+    setState(() {
+      _selectedIds.clear();
+      _selectMode = false;
+    });
+  }
+
+  void _selectAllVisible() {
+    setState(() {
+      _selectMode = true;
+      _selectedIds.addAll(_visibleManga.map((m) => m.id));
+    });
+  }
+
+  void _onCardTap(Manga manga) {
+    if (_selectionMode) {
+      _toggleSelection(manga);
+    } else {
+      _openDetail(manga);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_selectionMode,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _selectionMode) _exitSelection();
+      },
+      child: CallbackShortcuts(
+        bindings: _selectionMode
+            ? {
+                const SingleActivator(LogicalKeyboardKey.keyA, control: true):
+                    _selectAllVisible,
+                const SingleActivator(LogicalKeyboardKey.escape):
+                    _exitSelection,
+              }
+            : const {},
+        child: Focus(
+          autofocus: _selectionMode,
+          child: _buildScaffold(context),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     final libraryAsync = ref.watch(libraryProvider);
     final categoriesAsync = ref.watch(categoriesProvider);
     final settings = ref.watch(settingsProvider).value ?? const AppSettings();
@@ -44,7 +107,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final activeCategory = allTabs[_selectedCategoryIndex];
 
     return Scaffold(
-      appBar: AppBar(
+      bottomNavigationBar: _selectionMode ? _buildBatchActionBar(context) : null,
+      appBar: _selectionMode
+          ? _buildSelectionAppBar(context)
+          : AppBar(
         title: _searching
             ? TextField(
                 autofocus: true,
@@ -57,6 +123,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               )
             : const Text('Library'),
         actions: [
+          IconButton(
+            tooltip: 'Pilih Beberapa',
+            icon: const Icon(Icons.checklist_rounded),
+            onPressed: () => setState(() => _selectMode = true),
+          ),
           IconButton(
             tooltip: _searching ? 'Tutup pencarian' : 'Cari di Library',
             icon: Icon(_searching ? Icons.close : Icons.search),
@@ -224,6 +295,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   categoryId: activeCategory?.id,
                   settings: settings,
                 );
+                _visibleManga = filtered;
+                // Drop selections that vanished (removed from Library)
+                final allIds = allManga.map((m) => m.id).toSet();
+                _selectedIds.removeWhere((id) => !allIds.contains(id));
 
                 if (filtered.isEmpty) {
                   return _buildEmptyState(context, hasAnyManga: allManga.isNotEmpty);
@@ -307,7 +382,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             displayMode: LibraryDisplayMode.list,
             showChapterBadges: settings.showLibraryBadges,
             headers: headers,
-            onTap: () => _openDetail(manga),
+            selected: _selectedIds.contains(manga.id),
+            onTap: () => _onCardTap(manga),
+            onLongPress: () => _toggleSelection(manga),
+            onSecondaryTap: () => _toggleSelection(manga),
           );
         },
       );
@@ -340,7 +418,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               displayMode: settings.libraryDisplayMode,
               showChapterBadges: settings.showLibraryBadges,
               headers: headers,
-              onTap: () => _openDetail(manga),
+              selected: _selectedIds.contains(manga.id),
+              onTap: () => _onCardTap(manga),
+              onLongPress: () => _toggleSelection(manga),
+              onSecondaryTap: () => _toggleSelection(manga),
             );
           },
         );
@@ -392,6 +473,252 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         ),
       ),
     );
+  }
+
+  PreferredSizeWidget _buildSelectionAppBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AppBar(
+      backgroundColor: cs.secondaryContainer,
+      leading: IconButton(
+        tooltip: 'Batal Pilih (Esc)',
+        icon: const Icon(Icons.close_rounded),
+        onPressed: _exitSelection,
+      ),
+      title: Text('${_selectedIds.length} dipilih'),
+      actions: [
+        IconButton(
+          tooltip: Platform.isWindows ? 'Pilih Semua (Ctrl+A)' : 'Pilih Semua',
+          icon: const Icon(Icons.select_all_rounded),
+          onPressed: _selectAllVisible,
+        ),
+        IconButton(
+          tooltip: 'Balik Pilihan',
+          icon: const Icon(Icons.flip_to_back_rounded),
+          onPressed: () => setState(() {
+            final visibleIds = _visibleManga.map((m) => m.id).toSet();
+            final next = visibleIds.difference(_selectedIds);
+            _selectedIds
+              ..clear()
+              ..addAll(next);
+            _selectMode = true;
+          }),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBatchActionBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final enabled = _selectedIds.isNotEmpty && !_batchBusy;
+
+    Widget action(IconData icon, String label, VoidCallback onPressed) {
+      return Expanded(
+        child: Tooltip(
+          message: label,
+          child: InkWell(
+            onTap: enabled ? onPressed : null,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    icon,
+                    color: enabled ? cs.onSurface : cs.onSurface.withValues(alpha: 0.38),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: enabled
+                          ? cs.onSurfaceVariant
+                          : cs.onSurface.withValues(alpha: 0.38),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Material(
+      key: const ValueKey('library-batch-bar'),
+      color: cs.surfaceContainerHigh,
+      elevation: 3,
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (_batchBusy) const LinearProgressIndicator(minHeight: 2),
+            Row(
+              children: [
+                action(Icons.label_outline_rounded, 'Kategori', _batchMoveCategory),
+                action(Icons.done_all_rounded, 'Tandai Dibaca',
+                    () => _batchMarkRead(true)),
+                action(Icons.remove_done_rounded, 'Belum Dibaca',
+                    () => _batchMarkRead(false)),
+                action(Icons.download_rounded, 'Unduh Unread',
+                    _batchDownloadUnread),
+                action(Icons.delete_outline_rounded, 'Hapus',
+                    _batchRemoveFromLibrary),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _runBatch(
+    Future<String?> Function(List<Manga> selected) job,
+  ) async {
+    // Use every selected id, even titles hidden by the current filter
+    final all = ref.read(libraryProvider).value ?? const <Manga>[];
+    final selected = all.where((m) => _selectedIds.contains(m.id)).toList();
+    if (selected.isEmpty) return;
+    setState(() => _batchBusy = true);
+    String? message;
+    try {
+      message = await job(selected);
+    } catch (e) {
+      message = 'Gagal: $e';
+    }
+    if (!mounted) return;
+    setState(() => _batchBusy = false);
+    if (message == null) return; // cancelled
+    _exitSelection();
+    ref.invalidate(libraryProvider);
+    ref.invalidate(updatesProvider);
+    ref.invalidate(historyProvider);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> _batchMoveCategory() => _runBatch((selected) async {
+        final categories = await ref.read(categoriesProvider.future);
+        if (!mounted) return null;
+        // Pre-check categories shared by every selected title
+        final common = selected
+            .map((m) => m.categoryIds.toSet())
+            .reduce((a, b) => a.intersection(b));
+        final picked = await showDialog<Set<int>>(
+          context: context,
+          builder: (_) => _CategoryPickerDialog(
+            categories: categories,
+            initial: common,
+            count: selected.length,
+          ),
+        );
+        if (picked == null) return null;
+        await ref.read(databaseProvider).setCategoriesForMangas(
+              selected.map((m) => m.id).toList(),
+              picked.toList(),
+            );
+        return 'Kategori ${selected.length} judul diperbarui';
+      });
+
+  Future<void> _batchMarkRead(bool isRead) => _runBatch((selected) async {
+        if (!isRead) {
+          final ok = await _confirm(
+            title: 'Tandai belum dibaca?',
+            message:
+                'Semua chapter dari ${selected.length} judul ditandai belum dibaca dan progres halamannya direset.',
+            confirmLabel: 'Tandai',
+          );
+          if (!ok) return null;
+        }
+        final changed = await ref
+            .read(databaseProvider)
+            .markAllChaptersReadForMangas(
+              selected.map((m) => m.id).toList(),
+              isRead,
+            );
+        return isRead
+            ? '$changed chapter ditandai dibaca'
+            : '$changed chapter ditandai belum dibaca';
+      });
+
+  Future<void> _batchDownloadUnread() => _runBatch((selected) async {
+        final db = ref.read(databaseProvider);
+        final registry = ref.read(sourceRegistryProvider);
+        final downloads = ref.read(downloadServiceProvider);
+        var queued = 0;
+        var skipped = 0;
+        for (final manga in selected) {
+          final source = registry.getById(manga.sourceId);
+          if (source == null || source.isLocal) {
+            skipped++;
+            continue;
+          }
+          final chapters = (await db.getChaptersForManga(manga.id))
+              .where((c) => !c.isRead && !c.isDownloaded)
+              .toList()
+            ..sort(_oldestFirst);
+          for (final ch in chapters) {
+            downloads.enqueueChapter(manga: manga, chapter: ch, source: source);
+            queued++;
+          }
+        }
+        if (queued == 0 && skipped == 0) {
+          return 'Tidak ada chapter belum dibaca yang perlu diunduh';
+        }
+        return '$queued chapter masuk antrean unduhan'
+            '${skipped > 0 ? ' ($skipped judul dilewati: lokal/extension nonaktif)' : ''}';
+      });
+
+  Future<void> _batchRemoveFromLibrary() => _runBatch((selected) async {
+        final ok = await _confirm(
+          title: 'Hapus dari Library?',
+          message:
+              '${selected.length} judul dihapus dari Library. Progres baca & riwayat tetap disimpan jika ditambahkan lagi.',
+          confirmLabel: 'Hapus',
+        );
+        if (!ok) return null;
+        await ref
+            .read(databaseProvider)
+            .removeMangasFromLibrary(selected.map((m) => m.id).toList());
+        return '${selected.length} judul dihapus dari Library';
+      });
+
+  static int _oldestFirst(Chapter a, Chapter b) {
+    if (a.chapterNumber >= 0 &&
+        b.chapterNumber >= 0 &&
+        a.chapterNumber != b.chapterNumber) {
+      return a.chapterNumber.compareTo(b.chapterNumber);
+    }
+    return b.sourceOrder.compareTo(a.sourceOrder);
+  }
+
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String confirmLabel,
+  }) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
   }
 
   Future<void> _openDetail(Manga manga) async {
@@ -556,6 +883,68 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           },
         );
       },
+    );
+  }
+}
+
+class _CategoryPickerDialog extends StatefulWidget {
+  const _CategoryPickerDialog({
+    required this.categories,
+    required this.initial,
+    required this.count,
+  });
+
+  final List<MangaCategory> categories;
+  final Set<int> initial;
+  final int count;
+
+  @override
+  State<_CategoryPickerDialog> createState() => _CategoryPickerDialogState();
+}
+
+class _CategoryPickerDialogState extends State<_CategoryPickerDialog> {
+  late final Set<int> _picked = {...widget.initial};
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Pindah Kategori (${widget.count} judul)'),
+      content: SizedBox(
+        width: 360,
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final cat in widget.categories)
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(cat.name),
+                value: _picked.contains(cat.id),
+                onChanged: (v) => setState(() {
+                  if (v == true) {
+                    _picked.add(cat.id);
+                  } else {
+                    _picked.remove(cat.id);
+                  }
+                }),
+              ),
+            const SizedBox(height: 4),
+            Text(
+              'Tanpa pilihan = masuk kategori Default.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, _picked),
+          child: const Text('Simpan'),
+        ),
+      ],
     );
   }
 }

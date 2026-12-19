@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../core/constants.dart';
 import '../core/utils/language_catalog.dart';
 import 'enums.dart';
@@ -38,7 +40,27 @@ class AppSettings {
     this.dohProvider = DohProviderOption.cloudflare,
     this.customUserAgent = '',
     this.suwayomiServerUrl = '',
+    this.showChapterTransition = true,
+    this.autoScrollSpeed = 4,
+    this.readerDimPercent = 0,
+    this.readerTintPercent = 0,
+    this.readerTintColor = defaultReaderTintColor,
+    this.volumeKeyNavigation = false,
+    this.invertVolumeKeys = false,
+    this.immersiveReader = true,
+    this.pinnedSourceGroups = const [],
+    this.downloadAsCbz = false,
   });
+
+  /// Warm amber tint used as the default blue-light filter colour.
+  static const int defaultReaderTintColor = 0xFFFFA347;
+
+  /// Preset tint colours offered in the reader quick settings.
+  static const List<int> readerTintPresets = [
+    0xFFFFA347, // Hangat (amber)
+    0xFFFFC98A, // Sepia lembut
+    0xFFFF7A5C, // Merah malam
+  ];
 
   final AppThemeOption themeOption;
   final AccentOption accentOption;
@@ -67,6 +89,7 @@ class AppSettings {
   final bool autoSyncOnRead;
   final bool showNsfwExtensions;
   final bool showInLibraryBadgeOnBrowse;
+
   /// Empty list means "show all languages"; otherwise only selected language
   /// codes (e.g. `['id', 'en', 'all']`) are shown.
   final List<String> enabledExtensionLanguages;
@@ -76,6 +99,41 @@ class AppSettings {
   final DohProviderOption dohProvider;
   final String customUserAgent;
   final String suwayomiServerUrl;
+
+  /// Shows "Selesai Ch. X → Lanjut Ch. Y" cards between chapters.
+  final bool showChapterTransition;
+
+  /// Webtoon auto-scroll speed level (1 = slowest, 10 = fastest).
+  final int autoScrollSpeed;
+
+  /// Night dimmer overlay strength in percent (0–80).
+  final int readerDimPercent;
+
+  /// Colour tint (blue-light filter) strength in percent (0–100).
+  final int readerTintPercent;
+
+  /// ARGB colour multiplied over reader pages when [readerTintPercent] > 0.
+  final int readerTintColor;
+
+  /// Android: turn pages with the hardware volume keys while reading.
+  final bool volumeKeyNavigation;
+
+  /// Android: swap volume up/down direction.
+  final bool invertVolumeKeys;
+
+  /// Android: hide status & navigation bars (immersive sticky) while reading.
+  final bool immersiveReader;
+
+  /// Source package groups (`MangaSource.packageGroupId`) pinned to the top of
+  /// the Sources tab.
+  final List<String> pinnedSourceGroups;
+
+  /// Pack finished chapter downloads into a single `.cbz` archive.
+  final bool downloadAsCbz;
+
+  /// Pixels per second scrolled by the webtoon auto-scroll for [level].
+  static double autoScrollPixelsPerSecond(int level) =>
+      30.0 + level.clamp(1, 10) * 45.0;
 
   AppSettings copyWith({
     AppThemeOption? themeOption,
@@ -112,6 +170,16 @@ class AppSettings {
     DohProviderOption? dohProvider,
     String? customUserAgent,
     String? suwayomiServerUrl,
+    bool? showChapterTransition,
+    int? autoScrollSpeed,
+    int? readerDimPercent,
+    int? readerTintPercent,
+    int? readerTintColor,
+    bool? volumeKeyNavigation,
+    bool? invertVolumeKeys,
+    bool? immersiveReader,
+    List<String>? pinnedSourceGroups,
+    bool? downloadAsCbz,
   }) {
     return AppSettings(
       themeOption: themeOption ?? this.themeOption,
@@ -153,46 +221,74 @@ class AppSettings {
       dohProvider: dohProvider ?? this.dohProvider,
       customUserAgent: customUserAgent ?? this.customUserAgent,
       suwayomiServerUrl: suwayomiServerUrl ?? this.suwayomiServerUrl,
+      showChapterTransition:
+          showChapterTransition ?? this.showChapterTransition,
+      autoScrollSpeed: (autoScrollSpeed ?? this.autoScrollSpeed).clamp(1, 10),
+      readerDimPercent: (readerDimPercent ?? this.readerDimPercent).clamp(
+        0,
+        80,
+      ),
+      readerTintPercent: (readerTintPercent ?? this.readerTintPercent).clamp(
+        0,
+        100,
+      ),
+      readerTintColor: readerTintColor ?? this.readerTintColor,
+      volumeKeyNavigation: volumeKeyNavigation ?? this.volumeKeyNavigation,
+      invertVolumeKeys: invertVolumeKeys ?? this.invertVolumeKeys,
+      immersiveReader: immersiveReader ?? this.immersiveReader,
+      pinnedSourceGroups: pinnedSourceGroups != null
+          ? List.unmodifiable(pinnedSourceGroups.toSet().toList())
+          : this.pinnedSourceGroups,
+      downloadAsCbz: downloadAsCbz ?? this.downloadAsCbz,
     );
   }
 
   Map<String, String> toKeyValues() => {
-        'theme_option': themeOption.code,
-        'accent_option': accentOption.code,
-        'date_format_option': dateFormatOption.code,
-        'default_reader_mode': defaultReaderMode.code,
-        'reader_bg_option': readerBgOption.code,
-        'incognito_mode': incognitoMode ? '1' : '0',
-        'library_display_mode': libraryDisplayMode.code,
-        'library_sort_by': librarySortBy.code,
-        'library_sort_asc': librarySortAscending ? '1' : '0',
-        'grid_columns': gridColumns.toString(),
-        'show_library_badges': showLibraryBadges ? '1' : '0',
-        'update_only_ongoing': updateOnlyOngoing ? '1' : '0',
-        'max_image_cache_mb': maxImageCacheMb.toString(),
-        'downscale_reader_images': downscaleReaderImages ? '1' : '0',
-        'show_page_number': showPageNumber ? '1' : '0',
-        'tap_navigation_enabled': tapNavigationEnabled ? '1' : '0',
-        'invert_tap_navigation': invertTapNavigation ? '1' : '0',
-        'preload_pages_ahead': preloadPagesAhead.toString(),
-        'webtoon_max_width_px': webtoonMaxWidthPx.toString(),
-        'keep_screen_awake': keepScreenAwake ? '1' : '0',
-        'local_source_path': localSourcePath,
-        'download_path': downloadPath,
-        'auto_delete_read_downloads': autoDeleteReadDownloads ? '1' : '0',
-        'sync_folder_path': syncFolderPath,
-        'auto_sync_on_read': autoSyncOnRead ? '1' : '0',
-        'show_nsfw_extensions': showNsfwExtensions ? '1' : '0',
-        'show_in_library_badge_on_browse':
-            showInLibraryBadgeOnBrowse ? '1' : '0',
-        'enabled_extension_languages': enabledExtensionLanguages.join(','),
-        'app_lock_enabled': appLockEnabled ? '1' : '0',
-        'app_lock_pin_hash': appLockPinHash,
-        'secure_screen': secureScreen ? '1' : '0',
-        'doh_provider': dohProvider.code,
-        'custom_user_agent': customUserAgent,
-        'suwayomi_server_url': suwayomiServerUrl,
-      };
+    'theme_option': themeOption.code,
+    'accent_option': accentOption.code,
+    'date_format_option': dateFormatOption.code,
+    'default_reader_mode': defaultReaderMode.code,
+    'reader_bg_option': readerBgOption.code,
+    'incognito_mode': incognitoMode ? '1' : '0',
+    'library_display_mode': libraryDisplayMode.code,
+    'library_sort_by': librarySortBy.code,
+    'library_sort_asc': librarySortAscending ? '1' : '0',
+    'grid_columns': gridColumns.toString(),
+    'show_library_badges': showLibraryBadges ? '1' : '0',
+    'update_only_ongoing': updateOnlyOngoing ? '1' : '0',
+    'max_image_cache_mb': maxImageCacheMb.toString(),
+    'downscale_reader_images': downscaleReaderImages ? '1' : '0',
+    'show_page_number': showPageNumber ? '1' : '0',
+    'tap_navigation_enabled': tapNavigationEnabled ? '1' : '0',
+    'invert_tap_navigation': invertTapNavigation ? '1' : '0',
+    'preload_pages_ahead': preloadPagesAhead.toString(),
+    'webtoon_max_width_px': webtoonMaxWidthPx.toString(),
+    'keep_screen_awake': keepScreenAwake ? '1' : '0',
+    'local_source_path': localSourcePath,
+    'download_path': downloadPath,
+    'auto_delete_read_downloads': autoDeleteReadDownloads ? '1' : '0',
+    'sync_folder_path': syncFolderPath,
+    'auto_sync_on_read': autoSyncOnRead ? '1' : '0',
+    'show_nsfw_extensions': showNsfwExtensions ? '1' : '0',
+    'show_in_library_badge_on_browse': showInLibraryBadgeOnBrowse ? '1' : '0',
+    'enabled_extension_languages': enabledExtensionLanguages.join(','),
+    'app_lock_enabled': appLockEnabled ? '1' : '0',
+    'app_lock_pin_hash': appLockPinHash,
+    'secure_screen': secureScreen ? '1' : '0',
+    'doh_provider': dohProvider.code,
+    'custom_user_agent': customUserAgent,
+    'suwayomi_server_url': suwayomiServerUrl,
+    'show_chapter_transition': showChapterTransition ? '1' : '0',
+    'auto_scroll_speed': autoScrollSpeed.toString(),
+    'reader_dim_percent': readerDimPercent.toString(),
+    'reader_tint_percent': readerTintPercent.toString(),
+    'reader_tint_color': readerTintColor.toString(),
+    'volume_key_navigation': volumeKeyNavigation ? '1' : '0',
+    'invert_volume_keys': invertVolumeKeys ? '1' : '0',
+    'immersive_reader': immersiveReader ? '1' : '0',
+    'pinned_source_groups': jsonEncode(pinnedSourceGroups),
+    'download_as_cbz': downloadAsCbz ? '1' : '0',
+  };
 
   factory AppSettings.fromKeyValues(Map<String, String> map) {
     return AppSettings(
@@ -202,22 +298,27 @@ class AppSettings {
       defaultReaderMode: ReaderMode.fromCode(map['default_reader_mode']),
       readerBgOption: ReaderBgOption.fromCode(map['reader_bg_option']),
       incognitoMode: map['incognito_mode'] == '1',
-      libraryDisplayMode:
-          LibraryDisplayMode.fromCode(map['library_display_mode']),
+      libraryDisplayMode: LibraryDisplayMode.fromCode(
+        map['library_display_mode'],
+      ),
       librarySortBy: LibrarySortBy.fromCode(map['library_sort_by']),
       librarySortAscending: map['library_sort_asc'] != '0',
       gridColumns: int.tryParse(map['grid_columns'] ?? '0') ?? 0,
       showLibraryBadges: map['show_library_badges'] != '0',
       updateOnlyOngoing: map['update_only_ongoing'] == '1',
-      maxImageCacheMb: (int.tryParse(map['max_image_cache_mb'] ?? '') ??
-              AppConstants.defaultImageCacheMb)
-          .clamp(AppConstants.minImageCacheMb, AppConstants.maxImageCacheMb),
+      maxImageCacheMb:
+          (int.tryParse(map['max_image_cache_mb'] ?? '') ??
+                  AppConstants.defaultImageCacheMb)
+              .clamp(
+                AppConstants.minImageCacheMb,
+                AppConstants.maxImageCacheMb,
+              ),
       downscaleReaderImages: map['downscale_reader_images'] != '0',
       showPageNumber: map['show_page_number'] != '0',
       tapNavigationEnabled: map['tap_navigation_enabled'] != '0',
       invertTapNavigation: map['invert_tap_navigation'] == '1',
-      preloadPagesAhead:
-          (int.tryParse(map['preload_pages_ahead'] ?? '2') ?? 2).clamp(1, 5),
+      preloadPagesAhead: (int.tryParse(map['preload_pages_ahead'] ?? '2') ?? 2)
+          .clamp(1, 5),
       webtoonMaxWidthPx:
           int.tryParse(map['webtoon_max_width_px'] ?? '860') ?? 860,
       keepScreenAwake: map['keep_screen_awake'] == '1',
@@ -227,8 +328,7 @@ class AppSettings {
       syncFolderPath: map['sync_folder_path'] ?? '',
       autoSyncOnRead: map['auto_sync_on_read'] == '1',
       showNsfwExtensions: map['show_nsfw_extensions'] != '0',
-      showInLibraryBadgeOnBrowse:
-          map['show_in_library_badge_on_browse'] != '0',
+      showInLibraryBadgeOnBrowse: map['show_in_library_badge_on_browse'] != '0',
       enabledExtensionLanguages: LanguageCatalog.normalizeList(
         (map['enabled_extension_languages'] ?? '').split(','),
       ),
@@ -238,6 +338,40 @@ class AppSettings {
       dohProvider: DohProviderOption.fromCode(map['doh_provider']),
       customUserAgent: map['custom_user_agent'] ?? '',
       suwayomiServerUrl: map['suwayomi_server_url'] ?? '',
+      showChapterTransition: map['show_chapter_transition'] != '0',
+      autoScrollSpeed: (int.tryParse(map['auto_scroll_speed'] ?? '') ?? 4)
+          .clamp(1, 10),
+      readerDimPercent: (int.tryParse(map['reader_dim_percent'] ?? '') ?? 0)
+          .clamp(0, 80),
+      readerTintPercent: (int.tryParse(map['reader_tint_percent'] ?? '') ?? 0)
+          .clamp(0, 100),
+      readerTintColor:
+          int.tryParse(map['reader_tint_color'] ?? '') ??
+          defaultReaderTintColor,
+      volumeKeyNavigation: map['volume_key_navigation'] == '1',
+      invertVolumeKeys: map['invert_volume_keys'] == '1',
+      immersiveReader: map['immersive_reader'] != '0',
+      pinnedSourceGroups: _decodeStringList(map['pinned_source_groups']),
+      downloadAsCbz: map['download_as_cbz'] == '1',
     );
+  }
+
+  static List<String> _decodeStringList(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return List.unmodifiable(
+          decoded
+              .map((e) => e.toString().trim())
+              .where((e) => e.isNotEmpty)
+              .toSet()
+              .toList(),
+        );
+      }
+    } catch (_) {
+      // Corrupted value: fall back to "nothing pinned"
+    }
+    return const [];
   }
 }
