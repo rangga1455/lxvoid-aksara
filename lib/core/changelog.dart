@@ -26,6 +26,7 @@ const List<ChangelogEntry> kChangelog = [
     sections: {
       'Baru': [
         'Ganti bahasa aplikasi: Bahasa Indonesia atau English, lewat Lainnya → Bahasa / Language atau Pengaturan → Tampilan.',
+        'Pengguna baru otomatis mendapat bahasa sesuai bahasa HP (HP berbahasa Indonesia → Bahasa Indonesia, lainnya → English).',
         'Kolom "Cari komik di semua sumber" yang besar di tab Jelajah, plus panduan "Mulai di sini" untuk pengguna baru.',
         'Tombol Sumber Lain kini bertuliskan dan ada di bawah tombol Tambah ke Koleksi.',
         'Komik yang tidak punya chapter di sumbernya menampilkan penjelasan dan tombol "Cari di sumber lain".',

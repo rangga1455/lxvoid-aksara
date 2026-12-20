@@ -56,7 +56,7 @@ Butuh **Android 7.0** atau lebih baru. Setelah terpasang, aplikasi memberi tahu 
 - **Backup & restore** `.json`, bisa dipindah antara Android dan Windows.
 
 ### Bahasa
-- Tampilan aplikasi tersedia dalam **Bahasa Indonesia** dan **English**, bisa diganti kapan saja dari **Lainnya → Bahasa / Language**.
+- Tampilan aplikasi tersedia dalam **Bahasa Indonesia** dan **English**. Saat pertama dipasang, bahasanya mengikuti bahasa HP, dan bisa diganti kapan saja dari **Lainnya → Bahasa / Language**.
 
 ### Jaringan & privasi
 - **DNS over HTTPS** multi-provider (Cloudflare, Google, Quad9, AdGuard) dengan fallback otomatis. Tidak perlu mengatur Private DNS di HP.

@@ -15,6 +15,7 @@ import '../../models/manga.dart';
 import '../../models/reading_stats.dart';
 import '../constants.dart';
 import '../utils/security_guard.dart';
+import '../l10n/app_language.dart';
 
 class AppDatabase {
   AppDatabase._();
@@ -253,6 +254,21 @@ class AppDatabase {
     final map = <String, String>{};
     for (final row in rows) {
       map[row['key'] as String] = row['value'] as String;
+    }
+    if (!map.containsKey('app_language')) {
+      // Decide the UI language once and store it. A fresh install follows
+      // the device language; someone updating from a version without this
+      // setting keeps Bahasa Indonesia, which is what they already used.
+      final isFreshInstall = map.isEmpty &&
+          (await db.rawQuery('SELECT 1 FROM manga LIMIT 1')).isEmpty;
+      final language =
+          isFreshInstall ? AppLanguage.fromDevice() : AppLanguage.id;
+      map['app_language'] = language.code;
+      await db.insert(
+        'app_settings',
+        {'key': 'app_language', 'value': language.code},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
     }
     return AppSettings.fromKeyValues(map);
   }

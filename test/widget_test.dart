@@ -14,6 +14,7 @@ import 'package:komiflow/models/manga.dart';
 import 'package:komiflow/models/source_filter.dart';
 import 'package:komiflow/providers/app_providers.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:komiflow/core/l10n/app_language.dart';
 
 void main() {
   setUpAll(() async {
@@ -24,12 +25,19 @@ void main() {
     await AppDatabase.instance.close();
   });
 
+  // These tests check the Indonesian UI; the app language is a global that
+  // the first test's fresh install would otherwise set from the test host.
+  tearDown(() => AppLang.current = AppLanguage.id);
+
   testWidgets('KomiFlow renders adaptive navigation on Android and Windows sizes',
       (WidgetTester tester) async {
     // Test mobile/Android layout (NavigationBar)
     tester.view.physicalSize = const Size(420, 840);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
+    // Fresh install on an Indonesian phone -> Bahasa Indonesia.
+    tester.platformDispatcher.localeTestValue = const Locale('id', 'ID');
+    addTearDown(tester.platformDispatcher.clearLocaleTestValue);
 
     await tester.pumpWidget(
       const ProviderScope(
