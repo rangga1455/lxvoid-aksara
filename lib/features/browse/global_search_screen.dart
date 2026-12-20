@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../extensions/manga_source.dart';
+import '../../models/app_settings.dart';
 import '../../models/enums.dart';
 import '../../models/manga.dart';
 import '../../models/source_filter.dart';
@@ -92,6 +93,16 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
     // A genre/status filter alone is enough to browse without a title.
     if (trimmed.isEmpty && !_options.hasGenreOrStatus) return;
     FocusScope.of(context).unfocus();
+    if (trimmed.isNotEmpty) {
+      ref.read(settingsProvider.notifier).updateSettings(
+        (s) => s.copyWith(
+          recentGlobalSearches: AppSettings.pushRecentSearch(
+            s.recentGlobalSearches,
+            trimmed,
+          ),
+        ),
+      );
+    }
 
     final token = ++_searchToken;
     final options = _options;
@@ -306,17 +317,7 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
             ),
           Expanded(
             child: rows.isEmpty
-                ? Center(
-                    child: Padding(
-                      padding: const EdgeInsets.all(24),
-                      child: Text(
-                        _results.isEmpty
-                            ? tr('Ketik judul komik, atau pilih genre lewat tombol filter, lalu cari di semua extension aktif.', 'Type a comic title, or pick genres with the filter button, then search all active extensions.')
-                            : tr('Tidak ada sumber yang memberi hasil.', 'No source returned results.'),
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-                  )
+                ? _buildEmptyOrRecent(context)
                 : ListView.builder(
                     padding: EdgeInsets.only(
                       bottom: 24 + MediaQuery.paddingOf(context).bottom,
@@ -330,6 +331,88 @@ class _GlobalSearchScreenState extends ConsumerState<GlobalSearchScreen> {
                   ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyOrRecent(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final recents =
+        ref.watch(settingsProvider).value?.recentGlobalSearches ?? const [];
+    if (_results.isEmpty && recents.isNotEmpty) {
+      return ListView(
+        padding: EdgeInsets.fromLTRB(
+          16,
+          16,
+          16,
+          24 + MediaQuery.paddingOf(context).bottom,
+        ),
+        children: [
+          Row(
+            children: [
+              Icon(Icons.history_rounded, size: 18, color: cs.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tr('Riwayat Pencarian', 'Recent searches'),
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                ),
+              ),
+              TextButton(
+                onPressed: () => ref
+                    .read(settingsProvider.notifier)
+                    .updateSettings(
+                      (s) => s.copyWith(recentGlobalSearches: const []),
+                    ),
+                child: Text(tr('Hapus semua', 'Clear all')),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final q in recents)
+                InputChip(
+                  avatar: const Icon(Icons.search_rounded, size: 16),
+                  label: Text(q),
+                  onPressed: () {
+                    _controller.text = q;
+                    _runGlobalSearch(q);
+                  },
+                  onDeleted: () => ref
+                      .read(settingsProvider.notifier)
+                      .updateSettings(
+                        (s) => s.copyWith(
+                          recentGlobalSearches: s.recentGlobalSearches
+                              .where((e) => e != q)
+                              .toList(),
+                        ),
+                      ),
+                ),
+            ],
+          ),
+        ],
+      );
+    }
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Text(
+          _results.isEmpty
+              ? tr(
+                  'Ketik judul komik, atau pilih genre lewat tombol filter, lalu cari di semua extension aktif.',
+                  'Type a comic title, or pick genres with the filter button, then search all active extensions.',
+                )
+              : tr(
+                  'Tidak ada sumber yang memberi hasil.',
+                  'No source returned results.',
+                ),
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }

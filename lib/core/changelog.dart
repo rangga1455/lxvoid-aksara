@@ -30,6 +30,42 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry(
+    version: '1.3.0',
+    date: '2026-12-21',
+    sections: {
+      'Baru': [
+        'WebView Internal (Android): buka halaman sumber langsung di dalam aplikasi (untuk melewati tantangan Cloudflare/403 atau login) dengan sinkronisasi cookie otomatis ke mesin ekstensi.',
+        'Log Crash & Diagnostik: catat error aplikasi dan ekstensi secara otomatis, lengkap dengan halaman inspeksi, salin, ekspor (.txt), dan hapus di Pengaturan → Lanjutan.',
+        'Filter Multi-Kategori, Multi-Tag & Urutan: dukung pilih banyak kategori/tag (sertakan & kecualikan) serta pengurutan pada sumber berbasis taksonomi (WP), plus bagian Filter & Urutkan Tambahan (Status, Urutkan, Multi-Tag) untuk sumber yang filternya terbatas.',
+        'Impor Backup Mihon (.tachibk): pindahkan koleksi, kategori, status baca, bookmark, dan riwayat dari file .tachibk / .proto.gz di Pengaturan → Data dan penyimpanan.',
+        'Manajemen Penyimpanan & Unduhan: lihat ukuran unduhan per judul komik, hapus unduhan per komik, dan bersihkan cache gambar dari satu halaman.',
+        'Reader: kunci orientasi layar (Otomatis / Potret / Lanskap) dan opsi Ketuk Atas/Bawah untuk Gulir pada mode Webtoon.',
+        'Riwayat Pencarian di Pencarian Global & Pencarian Sumber, serta aksi "Tandai chapter sebelumnya dibaca" di menu ⋮ chapter.',
+      ],
+      'Perbaikan & Tampilan': [
+        'Muat filter dinamis lebih andal (tidak lagi terjebak filter kosong atau tag tidak lengkap pada sumber berbasis taksonomi maupun tag teks), lengkap dengan pemilih cari cepat dan penghilangan duplikat.',
+        'Ketuk tag pada detail komik kini akurat untuk sumber filter dropdown, multi-tag, maupun filter teks bertanda gender.',
+        'Hapus kotak pencarian besar duplikat di tab Jelajah (pencarian lintas sumber tetap lewat ikon bola dunia kanan atas), hapus tombol Filter ganda di AppBar sumber, hapus tombol Impor ganda di Local Source, dan pisahkan fungsi Reset dengan muat ulang filter.',
+      ],
+    },
+    sectionsEn: {
+      'New': [
+        'Built-in Android WebView: open source pages inside the app (for Cloudflare/403 challenges or login) with automatic cookie sync back to the extension engine.',
+        'Crash & Diagnostic Logs: automatically records app and extension errors with view, copy, export (.txt), and clear controls in Settings → Advanced.',
+        'Multi-Category, Multi-Tag & Sort Filters: supports multi-select include/exclude categories, tags, and sorting on taxonomy-based (WP) sources, plus an Extra Filters & Sort fallback (Status, Sort, Multi-Tag) for sources with limited native filters.',
+        'Mihon Backup Import (.tachibk): migrate library, categories, read progress, bookmarks, and history from .tachibk / .proto.gz files in Settings → Data & storage.',
+        'Storage & Download Manager: inspect offline download size per comic, delete downloads per title, and clear image cache from one screen.',
+        'Reader: screen orientation lock (Auto / Portrait / Landscape) and Tap Top/Bottom to Scroll in Webtoon mode.',
+        'Recent Searches in Global Search and Source Search, plus "Mark previous chapters as read" in the chapter ⋮ menu.',
+      ],
+      'Fixes & Polish': [
+        'More reliable dynamic filter loading (fixes empty filter lists and missing tags on taxonomy and text-tag sources), with searchable dropdown pickers and option deduplication.',
+        'Tapping tags on comic details now accurately matches dropdown filters, multi-tag groups, and gender-symbol text filters.',
+        'Removed the duplicate global search box in Browse (cross-source search stays on the top-right globe icon), removed duplicate AppBar Filter and Local Source Import buttons, and separated Reset from manual filter reload.',
+      ],
+    },
+  ),
+  ChangelogEntry(
     version: '1.2.2',
     date: '2026-12-20',
     sections: {

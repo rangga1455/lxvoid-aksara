@@ -118,6 +118,7 @@ class ErrorStateView extends StatelessWidget {
     required this.error,
     this.title,
     this.onRetry,
+    this.onOpenWebView,
     this.compact = false,
     this.foregroundColor,
     this.mutedColor,
@@ -126,6 +127,7 @@ class ErrorStateView extends StatelessWidget {
   final Object error;
   final String? title;
   final VoidCallback? onRetry;
+  final VoidCallback? onOpenWebView;
   final bool compact;
   final Color? foregroundColor;
   final Color? mutedColor;
@@ -183,6 +185,21 @@ class ErrorStateView extends StatelessWidget {
                       onPressed: onRetry,
                       icon: const Icon(Icons.refresh_rounded, size: 18),
                       label: Text(tr('Coba Lagi', 'Retry')),
+                    ),
+                  if (onOpenWebView != null && info.isCloudflareOrBlocked)
+                    OutlinedButton.icon(
+                      key: const ValueKey('error-open-webview-button'),
+                      style: foregroundColor != null
+                          ? OutlinedButton.styleFrom(
+                              foregroundColor: fg,
+                              side: BorderSide(
+                                color: fg.withValues(alpha: 0.45),
+                              ),
+                            )
+                          : null,
+                      onPressed: onOpenWebView,
+                      icon: const Icon(Icons.public_rounded, size: 18),
+                      label: Text(tr('Buka di WebView', 'Open in WebView')),
                     ),
                   TextButton.icon(
                     style: foregroundColor != null

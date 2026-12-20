@@ -207,9 +207,13 @@ class NativeMihonBridgeService {
     return _castStringMap(raw);
   }
 
-  Future<List<dynamic>> getFilters(String sourceId) async {
+  Future<List<dynamic>> getFilters(
+    String sourceId, {
+    bool forceRefresh = false,
+  }) async {
     final raw = await _invoke<List<dynamic>>('getFilters', {
       'sourceId': sourceId,
+      if (forceRefresh) 'forceRefresh': true,
     });
     return raw ?? const [];
   }

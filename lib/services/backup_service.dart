@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import '../core/database/app_database.dart';
 import '../core/l10n/app_language.dart';
+import 'tachibk_importer.dart';
 
 class BackupService {
   BackupService({AppDatabase? db}) : _db = db ?? AppDatabase.instance;
@@ -57,6 +58,22 @@ class BackupService {
     }
     await _db.importBackupData(decoded);
     return true;
+  }
+
+  /// Imports a Mihon / Tachiyomi `.tachibk` or `.proto.gz` backup file.
+  Future<TachibkImportResult?> importMihonBackupFromFile() async {
+    final picked = await FilePicker.pickFile(
+      dialogTitle: tr(
+        'Pilih File Backup Mihon / Tachiyomi (.tachibk)',
+        'Choose Mihon / Tachiyomi backup (.tachibk)',
+      ),
+      type: Platform.isAndroid ? FileType.any : FileType.custom,
+      allowedExtensions:
+          Platform.isAndroid ? null : const ['tachibk', 'gz', 'proto'],
+    );
+    if (picked == null) return null;
+    final bytes = await picked.readAsBytes();
+    return TachibkImporter.importBytes(bytes, db: _db);
   }
 
   /// Writes a portable sync snapshot into a shared folder (Google Drive / OneDrive / Syncthing)

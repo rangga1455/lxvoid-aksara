@@ -190,7 +190,8 @@ class MangaDexSource extends MangaSource {
   }
 
   @override
-  Future<List<SourceFilter>> getFilters() async {
+  Future<List<SourceFilter>> getFilters({bool forceRefresh = false}) async {
+    if (forceRefresh) _cachedTagPairs = null;
     final tagPairs = await _loadTagPairs();
     final defaultRatings = _contentRatings.toSet();
 

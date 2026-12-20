@@ -34,7 +34,8 @@ abstract class MangaSource {
 
   /// Returns the list of configurable filters exposed by this source (genres,
   /// include/exclude tags, sort order, status, ratings, etc.).
-  Future<List<SourceFilter>> getFilters() async => const [];
+  Future<List<SourceFilter>> getFilters({bool forceRefresh = false}) async =>
+      const [];
 
   /// Executes a filtered search query. Engines that do not override this fall
   /// back to standard [search].

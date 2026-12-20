@@ -95,6 +95,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   // Android integrations
   bool _volumeKeysActive = false;
   late bool _immersiveEnabled;
+  late ReaderOrientationOption _orientationOption;
+  late bool _webtoonTapScroll;
 
   @override
   void initState() {
@@ -127,8 +129,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _tintPercent = settings.readerTintPercent;
     _tintColor = settings.readerTintColor;
     _immersiveEnabled = settings.immersiveReader;
+    _orientationOption = settings.readerOrientation;
+    _webtoonTapScroll = settings.webtoonTapScroll;
 
     _syncVolumeKeys(settings.volumeKeyNavigation);
+    _applyOrientation(_orientationOption);
     _applySystemUi();
 
     _loadChapter(_currentChapter, startPage: widget.initialPage);
@@ -144,6 +149,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
     if (_immersiveEnabled) {
       ReaderPlatformService.exitImmersive();
+    }
+    if (Platform.isAndroid && _orientationOption != ReaderOrientationOption.auto) {
+      SystemChrome.setPreferredOrientations(DeviceOrientation.values);
     }
     _currentPageNotifier.dispose();
     _keyboardFocus.dispose();
@@ -191,6 +199,56 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   void _toggleOverlay() => _setOverlay(!_showOverlay);
+
+  void _applyOrientation(ReaderOrientationOption option) {
+    if (!Platform.isAndroid) return;
+    switch (option) {
+      case ReaderOrientationOption.auto:
+        SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+      case ReaderOrientationOption.portrait:
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.portraitUp,
+          DeviceOrientation.portraitDown,
+        ]);
+      case ReaderOrientationOption.landscape:
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+    }
+  }
+
+  void _handleWebtoonTapUp(TapUpDetails details) {
+    if (!_webtoonTapScroll) {
+      _toggleOverlay();
+      return;
+    }
+    final ctrl = _webtoonScrollController;
+    if (ctrl == null || !ctrl.hasClients) {
+      _toggleOverlay();
+      return;
+    }
+    final h = MediaQuery.sizeOf(context).height;
+    final y = details.globalPosition.dy;
+    final step = h * 0.75;
+    if (y < h * 0.25) {
+      final target = (ctrl.offset - step).clamp(0.0, ctrl.position.maxScrollExtent);
+      ctrl.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    } else if (y > h * 0.75) {
+      final target = (ctrl.offset + step).clamp(0.0, ctrl.position.maxScrollExtent);
+      ctrl.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    } else {
+      _toggleOverlay();
+    }
+  }
 
   /// Immersive (Android): hide system bars while the reader HUD is hidden.
   void _applySystemUi() {
@@ -954,7 +1012,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       child: GestureDetector(
         key: _webtoonViewportKey,
         behavior: HitTestBehavior.translucent,
-        onTap: _toggleOverlay,
+        onTapUp: _handleWebtoonTapUp,
         onDoubleTapDown: _handleWebtoonDoubleTap,
         onDoubleTap: () {},
         child: InteractiveViewer(
@@ -1821,8 +1879,53 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       ),
                     ],
                   ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tr('Ketuk Atas/Bawah untuk Gulir', 'Tap top/bottom to scroll')),
+                    subtitle: Text(
+                      tr(
+                        'Ketuk 25% atas/bawah layar untuk menggulir cepat',
+                        'Tap the top or bottom 25% of the screen to scroll',
+                      ),
+                    ),
+                    value: _webtoonTapScroll,
+                    onChanged: (v) {
+                      setState(() => _webtoonTapScroll = v);
+                      ref
+                          .read(settingsProvider.notifier)
+                          .updateSettings((s) => s.copyWith(webtoonTapScroll: v));
+                      setSheetState(() {});
+                    },
+                  ),
                 ],
                 if (Platform.isAndroid) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    tr('Orientasi Layar', 'Screen orientation'),
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: ReaderOrientationOption.values.map((opt) {
+                      return ChoiceChip(
+                        label: Text(opt.label),
+                        selected: _orientationOption == opt,
+                        onSelected: (_) {
+                          setState(() => _orientationOption = opt);
+                          _applyOrientation(opt);
+                          ref
+                              .read(settingsProvider.notifier)
+                              .updateSettings(
+                                (s) => s.copyWith(readerOrientation: opt),
+                              );
+                          setSheetState(() {});
+                        },
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(tr('Ganti Halaman dengan Tombol Volume', 'Turn pages with volume keys')),

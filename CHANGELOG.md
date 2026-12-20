@@ -2,6 +2,22 @@
 
 Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
 
+## v1.3.0 — 2026-12-21
+
+### Baru
+- **WebView Internal (Android)**: buka halaman sumber langsung di dalam aplikasi (untuk melewati tantangan Cloudflare/403 atau login) dengan sinkronisasi cookie otomatis ke mesin ekstensi.
+- **Log Crash & Diagnostik**: catat error aplikasi dan ekstensi secara otomatis, lengkap dengan halaman lihat, salin, ekspor (`.txt`), dan hapus di **Pengaturan → Lanjutan**.
+- **Filter Multi-Kategori, Multi-Tag & Urutan**: dukung pilih banyak kategori/tag (sertakan & kecualikan) serta pengurutan pada sumber berbasis taksonomi (WP), plus **Filter & Urutkan Tambahan** (Status, Urutkan, Multi-Tag) bagi sumber dengan filter bawaan terbatas.
+- **Impor Backup Mihon (`.tachibk`)**: pindahkan koleksi, kategori, progres baca, bookmark, dan riwayat dari file `.tachibk` / `.proto.gz` di **Pengaturan → Data dan penyimpanan**.
+- **Manajemen Penyimpanan & Unduhan**: lihat ukuran unduhan per judul komik, hapus unduhan per judul, dan bersihkan cache gambar dari satu halaman.
+- **Reader**: kunci orientasi layar (Otomatis / Potret / Lanskap) dan opsi **Ketuk Atas/Bawah untuk Gulir** di mode Webtoon.
+- **Riwayat Pencarian** pada Pencarian Global & Pencarian Sumber, serta aksi **Tandai chapter sebelumnya dibaca** di menu ⋮ baris chapter.
+
+### Perbaikan & Tampilan
+- Muat filter dinamis lebih andal (atasi daftar filter kosong dan tag yang tidak muncul pada sumber berbasis taksonomi maupun tag teks), lengkap dengan pemilih cari cepat dan penghilangan opsi duplikat.
+- Ketuk tag pada halaman detail komik kini akurat untuk sumber filter dropdown, grup multi-tag, maupun filter teks bertanda gender.
+- Hapus kotak pencarian besar duplikat di tab Jelajah (pencarian lintas sumber tetap lewat ikon bola dunia kanan atas), hapus tombol Filter ganda di AppBar sumber, hapus tombol Impor ganda di Local Source, dan pisahkan fungsi tombol Reset dari muat ulang filter.
+
 ## v1.2.2 — 2026-12-20
 
 ### Performa

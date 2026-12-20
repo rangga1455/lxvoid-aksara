@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -8,6 +9,7 @@ import 'app.dart';
 import 'core/constants.dart';
 import 'core/database/app_database.dart';
 import 'core/l10n/app_language.dart';
+import 'core/utils/crash_logger.dart';
 import 'core/utils/formatters.dart';
 import 'core/utils/memory_manager.dart';
 import 'extensions/source_registry.dart';
@@ -72,35 +74,47 @@ Future<void> backgroundLibraryUpdateMain() async {
 }
 
 Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  if (Platform.isAndroid) {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).ignore();
-  }
+  runZonedGuarded(
+    () async {
+      WidgetsFlutterBinding.ensureInitialized();
+      CrashLogger.instance.installGlobalHooks();
+      if (Platform.isAndroid) {
+        SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).ignore();
+      }
 
-  // Enable built-in DNS over HTTPS (DoH) for Dio & CachedNetworkImage
-  HttpOverrides.global = DohHttpOverrides();
+      // Enable built-in DNS over HTTPS (DoH) for Dio & CachedNetworkImage
+      HttpOverrides.global = DohHttpOverrides();
 
-  // Apply default lightweight RAM cap before images are decoded
-  MemoryManager.applyImageCacheBudgetMb(AppConstants.defaultImageCacheMb);
+      // Apply default lightweight RAM cap before images are decoded
+      MemoryManager.applyImageCacheBudgetMb(AppConstants.defaultImageCacheMb);
 
-  // Initialize cross-platform SQLite database (sqflite Android / FFI Windows)
-  await AppDatabase.instance.database;
-  final savedSettings = await AppDatabase.instance.loadSettings();
-  DohService.instance.setProvider(savedSettings.dohProvider);
-  MemoryManager.applyImageCacheBudgetMb(savedSettings.maxImageCacheMb);
-  Formatters.activeDateFormat = savedSettings.dateFormatOption;
-  HttpService.instance.setUserAgent(savedSettings.customUserAgent);
-  SuwayomiBridgeService.instance.setServerUrl(savedSettings.suwayomiServerUrl);
-  SuwayomiBridgeService.instance.syncDohSettings().ignore();
-  await NativeMihonBridgeService.instance.initialize(
-    dohProvider: savedSettings.dohProvider,
-    customUserAgent: savedSettings.customUserAgent,
-  );
-  AppUpdatePlatformService.instance.syncBackgroundSchedule(savedSettings).ignore();
+      // Initialize cross-platform SQLite database (sqflite Android / FFI Windows)
+      await AppDatabase.instance.database;
+      final savedSettings = await AppDatabase.instance.loadSettings();
+      DohService.instance.setProvider(savedSettings.dohProvider);
+      MemoryManager.applyImageCacheBudgetMb(savedSettings.maxImageCacheMb);
+      Formatters.activeDateFormat = savedSettings.dateFormatOption;
+      HttpService.instance.setUserAgent(savedSettings.customUserAgent);
+      SuwayomiBridgeService.instance.setServerUrl(
+        savedSettings.suwayomiServerUrl,
+      );
+      SuwayomiBridgeService.instance.syncDohSettings().ignore();
+      await NativeMihonBridgeService.instance.initialize(
+        dohProvider: savedSettings.dohProvider,
+        customUserAgent: savedSettings.customUserAgent,
+      );
+      AppUpdatePlatformService.instance
+          .syncBackgroundSchedule(savedSettings)
+          .ignore();
 
-  runApp(
-    const ProviderScope(
-      child: KomiFlowApp(),
-    ),
+      runApp(
+        const ProviderScope(
+          child: KomiFlowApp(),
+        ),
+      );
+    },
+    (Object error, StackTrace stack) {
+      CrashLogger.instance.record('UncaughtZone', error, stack);
+    },
   );
 }

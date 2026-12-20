@@ -239,3 +239,36 @@ enum DateFormatOption {
     );
   }
 }
+
+enum ReaderOrientationOption {
+  auto('auto', 'Otomatis (Ikuti Perangkat)', 'Auto (follow device)'),
+  portrait('portrait', 'Kunci Potret', 'Lock portrait'),
+  landscape('landscape', 'Kunci Lanskap', 'Lock landscape');
+
+  const ReaderOrientationOption(this.code, this._labelId, this._labelEn);
+  final String code;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
+
+  static ReaderOrientationOption fromCode(String? code) {
+    return ReaderOrientationOption.values.firstWhere(
+      (e) => e.code == code,
+      orElse: () => ReaderOrientationOption.auto,
+    );
+  }
+}
+
+enum LocalBrowseSortOption {
+  sourceDefault('default', 'Bawaan Sumber', 'Source default'),
+  titleAsc('title_asc', 'Judul (A–Z)', 'Title (A–Z)'),
+  titleDesc('title_desc', 'Judul (Z–A)', 'Title (Z–A)');
+
+  const LocalBrowseSortOption(this.code, this._labelId, this._labelEn);
+  final String code;
+  final String _labelId;
+  final String _labelEn;
+
+  String get label => tr(_labelId, _labelEn);
+}

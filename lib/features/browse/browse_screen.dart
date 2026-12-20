@@ -286,8 +286,6 @@ class _SourcesTabState extends ConsumerState<_SourcesTab> {
                   ),
                   const SizedBox(height: 12),
                 ],
-                const _GlobalSearchEntry(),
-                const SizedBox(height: 12),
                 if (!(ref.watch(settingsProvider).value?.onboardingDismissed ??
                     true)) ...[
                   _GettingStartedCard(hasOnlineSource: allOnlineGroups.isNotEmpty),
@@ -1218,44 +1216,6 @@ class _SourceTile extends StatelessWidget {
   }
 }
 
-/// Large, labelled entry to the cross-source search — the fastest way for a
-/// new user to find a comic without knowing which source carries it.
-class _GlobalSearchEntry extends StatelessWidget {
-  const _GlobalSearchEntry();
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: cs.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        key: const ValueKey('browse-global-search-entry'),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(builder: (_) => const GlobalSearchScreen()),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-          child: Row(
-            children: [
-              Icon(Icons.search_rounded, color: cs.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Text(
-                  tr('Cari komik di semua sumber…', 'Search comics in all sources…'),
-                  style: TextStyle(color: cs.onSurfaceVariant, fontSize: 15),
-                ),
-              ),
-              Icon(Icons.travel_explore_rounded, color: cs.onSurfaceVariant),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// First-run guide: the three steps from an empty app to reading a comic.
 class _GettingStartedCard extends ConsumerWidget {
   const _GettingStartedCard({required this.hasOnlineSource});
@@ -1269,15 +1229,15 @@ class _GettingStartedCard extends ConsumerWidget {
       (
         Icons.extension_rounded,
         tr(
-          'Pasang sumber komik di tab "Pasang Sumber" (misalnya MangaDex).',
-          'Install a comic source in the "Extensions" tab (e.g. MangaDex).',
+          'Pasang sumber komik di tab "Pasang Sumber".',
+          'Install a comic source in the "Extensions" tab.',
         ),
       ),
       (
-        Icons.search_rounded,
+        Icons.travel_explore_rounded,
         tr(
-          'Cari judul lewat kolom pencarian di atas, atau buka salah satu sumber.',
-          'Search for a title with the box above, or open one of the sources.',
+          'Cari judul lewat ikon bola dunia di kanan atas, atau buka salah satu sumber.',
+          'Search for a title with the globe icon at the top right, or open one of the sources.',
         ),
       ),
       (

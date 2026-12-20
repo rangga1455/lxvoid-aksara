@@ -88,7 +88,7 @@ List<_SettingsCategoryMeta> get _kSettingsCategories => [
     category: SettingsCategory.dataStorage,
     icon: Icons.storage_rounded,
     title: tr('Data dan penyimpanan', 'Data & storage'),
-    subtitle: tr('Pencadangan manual & otomatis, ruang penyimpanan', 'Manual & automatic backup, storage space'),
+    subtitle: tr('Backup .json/.tachibk, kelola penyimpanan & cache', '.json/.tachibk backup, storage & cache manager'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.security,
@@ -100,7 +100,7 @@ List<_SettingsCategoryMeta> get _kSettingsCategories => [
     category: SettingsCategory.advanced,
     icon: Icons.code_rounded,
     title: tr('Lanjutan', 'Advanced'),
-    subtitle: tr('DNS over HTTPS (DoH), batas RAM, User-Agent, reset', 'DNS over HTTPS (DoH), RAM limit, User-Agent, reset'),
+    subtitle: tr('DoH, User-Agent, log crash & performa RAM', 'DoH, User-Agent, crash logs & RAM performance'),
   ),
   _SettingsCategoryMeta(
     category: SettingsCategory.about,

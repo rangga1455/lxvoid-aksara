@@ -920,6 +920,83 @@ class AppDatabase {
     );
   }
 
+  /// Returns distinct genres/tags already seen in cached manga for [sourceId].
+  Future<List<String>> getKnownGenresForSource(String sourceId) async {
+    final db = await database;
+    final rows = await db.query(
+      'manga',
+      columns: ['genres'],
+      where: 'source_id = ? AND genres != ""',
+      whereArgs: [sourceId],
+    );
+    final seen = <String, String>{};
+    for (final row in rows) {
+      final raw = row['genres']?.toString() ?? '';
+      if (raw.isEmpty) continue;
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is List) {
+          for (final g in decoded) {
+            final label = g.toString().trim();
+            if (label.isEmpty) continue;
+            seen.putIfAbsent(label.toLowerCase(), () => label);
+          }
+        }
+      } catch (_) {
+        for (final part in raw.split(',')) {
+          final label = part.trim();
+          if (label.isEmpty) continue;
+          seen.putIfAbsent(label.toLowerCase(), () => label);
+        }
+      }
+    }
+    final out = seen.values.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return out;
+  }
+
+  /// Returns all manga that currently have at least one downloaded chapter,
+  /// grouped with their downloaded chapters for the Storage Manager.
+  Future<List<({Manga manga, List<Chapter> chapters})>>
+  getDownloadedChaptersByManga() async {
+    final db = await database;
+    final chRows = await db.query(
+      'chapters',
+      where: 'is_downloaded = 1 AND download_path != ""',
+      orderBy: 'manga_id ASC, source_order ASC',
+    );
+    if (chRows.isEmpty) return const [];
+    final grouped = <String, List<Chapter>>{};
+    for (final row in chRows) {
+      final ch = Chapter.fromDbMap(row);
+      grouped.putIfAbsent(ch.mangaId, () => []).add(ch);
+    }
+    final mangaIds = grouped.keys.toList();
+    final placeholders = List.filled(mangaIds.length, '?').join(',');
+    final mangaRows = await db.query(
+      'manga',
+      where: 'id IN ($placeholders)',
+      whereArgs: mangaIds,
+    );
+    final mangaById = {
+      for (final row in mangaRows)
+        row['id'].toString(): Manga.fromDbMap(row),
+    };
+    final out = <({Manga manga, List<Chapter> chapters})>[];
+    for (final entry in grouped.entries) {
+      final m = mangaById[entry.key];
+      if (m != null) {
+        out.add((manga: m, chapters: entry.value));
+      }
+    }
+    out.sort(
+      (a, b) => a.manga.title.toLowerCase().compareTo(
+        b.manga.title.toLowerCase(),
+      ),
+    );
+    return out;
+  }
+
   // ==================== MIGRATION ====================
 
   Future<void> migrateManga({

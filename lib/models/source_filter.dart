@@ -73,10 +73,15 @@ sealed class SourceFilter {
   const SourceFilter({
     required this.id,
     required this.name,
+    this.nativePosition,
   });
 
   final String id;
   final String name;
+
+  /// Original index in the native/Suwayomi `FilterList`, preserved so skipping
+  /// unsupported filter subclasses never shifts positions sent back to search.
+  final int? nativePosition;
 
   bool get isModified;
   int get activeChangeCount => isModified ? 1 : 0;
@@ -89,13 +94,18 @@ class HeaderSourceFilter extends SourceFilter {
   const HeaderSourceFilter({
     required super.id,
     required super.name,
+    super.nativePosition,
   });
 
   @override
   bool get isModified => false;
 
   @override
-  SourceFilter clone() => HeaderSourceFilter(id: id, name: name);
+  SourceFilter clone() => HeaderSourceFilter(
+        id: id,
+        name: name,
+        nativePosition: nativePosition,
+      );
 
   @override
   SourceFilter reset() => clone();
@@ -105,13 +115,18 @@ class SeparatorSourceFilter extends SourceFilter {
   const SeparatorSourceFilter({
     required super.id,
     super.name = '',
+    super.nativePosition,
   });
 
   @override
   bool get isModified => false;
 
   @override
-  SourceFilter clone() => SeparatorSourceFilter(id: id, name: name);
+  SourceFilter clone() => SeparatorSourceFilter(
+        id: id,
+        name: name,
+        nativePosition: nativePosition,
+      );
 
   @override
   SourceFilter reset() => clone();
@@ -121,6 +136,7 @@ class TextSourceFilter extends SourceFilter {
   TextSourceFilter({
     required super.id,
     required super.name,
+    super.nativePosition,
     this.defaultValue = '',
     String? state,
     this.hint = '',
@@ -137,6 +153,7 @@ class TextSourceFilter extends SourceFilter {
   TextSourceFilter clone() => TextSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         defaultValue: defaultValue,
         state: state,
         hint: hint,
@@ -146,6 +163,7 @@ class TextSourceFilter extends SourceFilter {
   TextSourceFilter reset() => TextSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         defaultValue: defaultValue,
         state: defaultValue,
         hint: hint,
@@ -156,6 +174,7 @@ class CheckBoxSourceFilter extends SourceFilter {
   CheckBoxSourceFilter({
     required super.id,
     required super.name,
+    super.nativePosition,
     this.defaultValue = false,
     bool? state,
   }) : state = state ?? defaultValue;
@@ -170,6 +189,7 @@ class CheckBoxSourceFilter extends SourceFilter {
   CheckBoxSourceFilter clone() => CheckBoxSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         defaultValue: defaultValue,
         state: state,
       );
@@ -178,6 +198,7 @@ class CheckBoxSourceFilter extends SourceFilter {
   CheckBoxSourceFilter reset() => CheckBoxSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         defaultValue: defaultValue,
         state: defaultValue,
       );
@@ -187,6 +208,7 @@ class TriStateSourceFilter extends SourceFilter {
   TriStateSourceFilter({
     required super.id,
     required super.name,
+    super.nativePosition,
     this.defaultValue = FilterTriState.ignore,
     FilterTriState? state,
   }) : state = state ?? defaultValue;
@@ -201,6 +223,7 @@ class TriStateSourceFilter extends SourceFilter {
   TriStateSourceFilter clone() => TriStateSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         defaultValue: defaultValue,
         state: state,
       );
@@ -209,6 +232,7 @@ class TriStateSourceFilter extends SourceFilter {
   TriStateSourceFilter reset() => TriStateSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         defaultValue: defaultValue,
         state: defaultValue,
       );
@@ -218,6 +242,7 @@ class SelectSourceFilter extends SourceFilter {
   SelectSourceFilter({
     required super.id,
     required super.name,
+    super.nativePosition,
     required this.values,
     this.defaultIndex = 0,
     int? selectedIndex,
@@ -237,6 +262,7 @@ class SelectSourceFilter extends SourceFilter {
   SelectSourceFilter clone() => SelectSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         values: List<String>.from(values),
         defaultIndex: defaultIndex,
         selectedIndex: selectedIndex,
@@ -246,6 +272,7 @@ class SelectSourceFilter extends SourceFilter {
   SelectSourceFilter reset() => SelectSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         values: List<String>.from(values),
         defaultIndex: defaultIndex,
         selectedIndex: defaultIndex,
@@ -256,6 +283,7 @@ class SortSourceFilter extends SourceFilter {
   SortSourceFilter({
     required super.id,
     required super.name,
+    super.nativePosition,
     required this.values,
     this.defaultSelection,
     SourceSortSelection? selection,
@@ -272,6 +300,7 @@ class SortSourceFilter extends SourceFilter {
   SortSourceFilter clone() => SortSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         values: List<String>.from(values),
         defaultSelection: defaultSelection,
         selection: selection,
@@ -281,6 +310,7 @@ class SortSourceFilter extends SourceFilter {
   SortSourceFilter reset() => SortSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         values: List<String>.from(values),
         defaultSelection: defaultSelection,
         selection: defaultSelection,
@@ -291,6 +321,7 @@ class GroupSourceFilter extends SourceFilter {
   GroupSourceFilter({
     required super.id,
     required super.name,
+    super.nativePosition,
     required this.filters,
   });
 
@@ -317,6 +348,7 @@ class GroupSourceFilter extends SourceFilter {
   GroupSourceFilter clone() => GroupSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         filters: filters.map((f) => f.clone()).toList(),
       );
 
@@ -324,6 +356,7 @@ class GroupSourceFilter extends SourceFilter {
   GroupSourceFilter reset() => GroupSourceFilter(
         id: id,
         name: name,
+        nativePosition: nativePosition,
         filters: filters.map((f) => f.reset()).toList(),
       );
 }
@@ -333,6 +366,44 @@ extension SourceFilterListExt on List<SourceFilter> {
 
   int get activeFilterCount =>
       fold<int>(0, (sum, f) => sum + f.activeChangeCount);
+
+  /// Returns `true` when this filter list looks like a temporary placeholder
+  /// from an async-fetching extension (e.g. KeiSource / Madara returning
+  /// "Tap 'Reset' to load filters" before its background fetch finishes) and
+  /// should therefore NOT be permanently cached.
+  bool get looksIncomplete {
+    if (isEmpty) return true;
+    final interactive =
+        where((f) => f is! HeaderSourceFilter && f is! SeparatorSourceFilter)
+            .toList();
+    if (interactive.isEmpty) return true;
+
+    final hasResetHint = whereType<HeaderSourceFilter>().any((h) {
+      final t = h.name.toLowerCase();
+      return t.contains('reset') ||
+          t.contains('load filter') ||
+          t.contains('load genre') ||
+          t.contains('attempt') ||
+          t.contains('muat');
+    });
+    if (hasResetHint) {
+      final hasPopulatedTaxonomy = interactive.any((f) {
+        if (f is GroupSourceFilter) return f.filters.isNotEmpty;
+        if (f is SelectSourceFilter) return f.values.length > 1;
+        return false;
+      });
+      if (!hasPopulatedTaxonomy) return true;
+    }
+
+    return interactive.whereType<GroupSourceFilter>().any((g) {
+      final n = g.name.toLowerCase();
+      return (n.contains('genre') ||
+              n.contains('tag') ||
+              n.contains('categor') ||
+              n.contains('kategori')) &&
+          g.filters.isEmpty;
+    });
+  }
 
   List<SourceFilter> deepClone() => map((f) => f.clone()).toList();
 

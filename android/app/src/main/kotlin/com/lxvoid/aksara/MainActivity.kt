@@ -17,12 +17,16 @@ class MainActivity : FlutterActivity() {
     companion object {
         private const val SECURITY_CHANNEL = "com.lxvoid.aksara/security"
         private const val READER_CHANNEL = "com.lxvoid.aksara/reader"
+        private const val DIAGNOSTICS_CHANNEL = "com.lxvoid.aksara/diagnostics"
+        private const val REQ_WEBVIEW = 4091
     }
 
     private var readerChannel: MethodChannel? = null
     private var mihonChannel: MethodChannel? = null
     private var appUpdatesChannel: MethodChannel? = null
+    private var diagnosticsChannel: MethodChannel? = null
     private var appUpdateBridge: AppUpdatePlatformBridge? = null
+    private var pendingWebViewResult: MethodChannel.Result? = null
 
     /** True only while the reader is open AND the user enabled volume-key paging. */
     @Volatile
@@ -30,6 +34,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLogStore.install(applicationContext)
         // Edge-to-edge drawing so content flows cleanly behind translucent
         // system bars (matches Mihon on both 3-button and gesture navigation).
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -116,6 +121,53 @@ class MainActivity : FlutterActivity() {
         ).also { channel ->
             channel.setMethodCallHandler(bridge)
         }
+
+        diagnosticsChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            DIAGNOSTICS_CHANNEL,
+        ).also { channel ->
+            channel.setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "openWebView" -> {
+                        val url = call.argument<String>("url")?.trim().orEmpty()
+                        if (!url.startsWith("http://", true) && !url.startsWith("https://", true)) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        val title = call.argument<String>("title") ?: ""
+                        val ua = call.argument<String>("userAgent") ?: ""
+                        pendingWebViewResult?.success(false)
+                        pendingWebViewResult = result
+                        val intent = Intent(this, WebViewActivity::class.java).apply {
+                            putExtra(WebViewActivity.EXTRA_URL, url)
+                            putExtra(WebViewActivity.EXTRA_TITLE, title)
+                            putExtra(WebViewActivity.EXTRA_USER_AGENT, ua)
+                        }
+                        @Suppress("DEPRECATION")
+                        startActivityForResult(intent, REQ_WEBVIEW)
+                    }
+                    "readCrashLogs" -> {
+                        result.success(CrashLogStore.readLogs())
+                    }
+                    "clearCrashLogs" -> {
+                        CrashLogStore.clearLogs()
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == REQ_WEBVIEW) {
+            val cb = pendingWebViewResult
+            pendingWebViewResult = null
+            cb?.success(true)
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -125,6 +177,10 @@ class MainActivity : FlutterActivity() {
         mihonChannel = null
         appUpdatesChannel?.setMethodCallHandler(null)
         appUpdatesChannel = null
+        diagnosticsChannel?.setMethodCallHandler(null)
+        diagnosticsChannel = null
+        pendingWebViewResult?.success(false)
+        pendingWebViewResult = null
         appUpdateBridge = null
         volumeKeyNavigation = false
         super.cleanUpFlutterEngine(flutterEngine)

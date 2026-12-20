@@ -88,8 +88,10 @@ class SuwayomiSource extends MangaSource {
   }
 
   @override
-  Future<List<SourceFilter>> getFilters() async {
-    if (_cachedFilterTemplates != null) {
+  Future<List<SourceFilter>> getFilters({bool forceRefresh = false}) async {
+    if (!forceRefresh &&
+        _cachedFilterTemplates != null &&
+        !_cachedFilterTemplates!.looksIncomplete) {
       return _cachedFilterTemplates!.deepClone();
     }
     final data = await _bridge.graphql(
@@ -136,7 +138,11 @@ class SuwayomiSource extends MangaSource {
 
     final rawFilters = (data['source']?['filters'] as List?) ?? const [];
     final parsed = parseSuwayomiFilters(rawFilters);
-    _cachedFilterTemplates = parsed;
+    if (!parsed.looksIncomplete) {
+      _cachedFilterTemplates = parsed;
+    } else if (forceRefresh) {
+      _cachedFilterTemplates = null;
+    }
     return parsed.deepClone();
   }
 
@@ -166,18 +172,24 @@ class SuwayomiSource extends MangaSource {
       final m = raw.cast<String, dynamic>();
       final type = (m['__typename'] ?? '').toString();
       final name = (m['name'] ?? '').toString();
-      final id = '$prefix.$i';
+      final pos = (m['position'] as num?)?.toInt() ?? i;
+      final id = '$prefix.$pos';
 
       switch (type) {
         case 'HeaderFilter':
-          result.add(HeaderSourceFilter(id: id, name: name));
+          result.add(
+            HeaderSourceFilter(id: id, name: name, nativePosition: pos),
+          );
         case 'SeparatorFilter':
-          result.add(SeparatorSourceFilter(id: id, name: name));
+          result.add(
+            SeparatorSourceFilter(id: id, name: name, nativePosition: pos),
+          );
         case 'TextFilter':
           result.add(
             TextSourceFilter(
               id: id,
               name: name,
+              nativePosition: pos,
               defaultValue: (m['textDefault'] ?? m['default'] ?? '').toString(),
             ),
           );
@@ -186,6 +198,7 @@ class SuwayomiSource extends MangaSource {
             CheckBoxSourceFilter(
               id: id,
               name: name,
+              nativePosition: pos,
               defaultValue: (m['checkBoxDefault'] ?? m['default']) == true,
             ),
           );
@@ -194,6 +207,7 @@ class SuwayomiSource extends MangaSource {
             TriStateSourceFilter(
               id: id,
               name: name,
+              nativePosition: pos,
               defaultValue: FilterTriState.fromString(
                 (m['triStateDefault'] ?? m['default'])?.toString(),
               ),
@@ -210,6 +224,7 @@ class SuwayomiSource extends MangaSource {
             SelectSourceFilter(
               id: id,
               name: name,
+              nativePosition: pos,
               values: values,
               defaultIndex: defIdx,
             ),
@@ -231,6 +246,7 @@ class SuwayomiSource extends MangaSource {
             SortSourceFilter(
               id: id,
               name: name,
+              nativePosition: pos,
               values: values,
               defaultSelection: defSel,
             ),
@@ -240,7 +256,14 @@ class SuwayomiSource extends MangaSource {
             (m['filters'] as List?) ?? const [],
             prefix: '$id.g',
           );
-          result.add(GroupSourceFilter(id: id, name: name, filters: children));
+          result.add(
+            GroupSourceFilter(
+              id: id,
+              name: name,
+              nativePosition: pos,
+              filters: children,
+            ),
+          );
         default:
           break;
       }
@@ -254,20 +277,16 @@ class SuwayomiSource extends MangaSource {
     final changes = <Map<String, dynamic>>[];
     for (var i = 0; i < filters.length; i++) {
       final f = filters[i];
+      final pos = f.nativePosition ?? i;
       if (f is GroupSourceFilter) {
-        for (var j = 0; j < f.filters.length; j++) {
-          final child = f.filters[j];
-          if (!child.isModified) continue;
-          final childChange = _buildLeafFilterChange(j, child);
-          if (childChange != null) {
-            changes.add({
-              'position': i,
-              'groupChange': childChange,
-            });
-          }
+        for (final childChange in buildSuwayomiFilterChanges(f.filters)) {
+          changes.add({
+            'position': pos,
+            'groupChange': childChange,
+          });
         }
       } else if (f.isModified) {
-        final leaf = _buildLeafFilterChange(i, f);
+        final leaf = _buildLeafFilterChange(pos, f);
         if (leaf != null) changes.add(leaf);
       }
     }

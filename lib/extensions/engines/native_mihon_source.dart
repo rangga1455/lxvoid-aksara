@@ -84,13 +84,22 @@ class NativeMihonSource extends MangaSource {
   }
 
   @override
-  Future<List<SourceFilter>> getFilters() async {
-    if (_cachedFilterTemplates != null) {
+  Future<List<SourceFilter>> getFilters({bool forceRefresh = false}) async {
+    if (!forceRefresh &&
+        _cachedFilterTemplates != null &&
+        !_cachedFilterTemplates!.looksIncomplete) {
       return _cachedFilterTemplates!.deepClone();
     }
-    final rawFilters = await _bridge.getFilters(nativeSourceId);
+    final rawFilters = await _bridge.getFilters(
+      nativeSourceId,
+      forceRefresh: forceRefresh,
+    );
     final parsed = SuwayomiSource.parseSuwayomiFilters(rawFilters);
-    _cachedFilterTemplates = parsed;
+    if (!parsed.looksIncomplete) {
+      _cachedFilterTemplates = parsed;
+    } else if (forceRefresh) {
+      _cachedFilterTemplates = null;
+    }
     return parsed.deepClone();
   }
 

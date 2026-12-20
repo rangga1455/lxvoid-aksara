@@ -20,6 +20,7 @@ import '../../models/chapter.dart';
 import '../../models/enums.dart';
 import '../../models/manga.dart';
 import '../../models/page_item.dart';
+import '../../services/webview_platform_service.dart';
 import '../../providers/app_providers.dart';
 import '../browse/source_browse_screen.dart';
 import '../library/widgets/manga_card.dart';
@@ -36,6 +37,26 @@ class MangaDetailScreen extends ConsumerStatefulWidget {
   const MangaDetailScreen({super.key, required this.manga});
 
   final Manga manga;
+
+  /// Returns IDs of all chapters that precede [anchor] in ascending reading
+  /// order (excluding [anchor] itself).
+  static List<String> previousChapterIds(
+    List<Chapter> chapters,
+    Chapter anchor,
+  ) {
+    final ordered = List<Chapter>.from(chapters)
+      ..sort((a, b) {
+        if (a.chapterNumber >= 0 &&
+            b.chapterNumber >= 0 &&
+            a.chapterNumber != b.chapterNumber) {
+          return a.chapterNumber.compareTo(b.chapterNumber);
+        }
+        return b.sourceOrder.compareTo(a.sourceOrder);
+      });
+    final idx = ordered.indexWhere((c) => c.id == anchor.id);
+    if (idx <= 0) return const [];
+    return ordered.take(idx).map((c) => c.id).toList();
+  }
 
   @override
   ConsumerState<MangaDetailScreen> createState() => _MangaDetailScreenState();
@@ -509,6 +530,23 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final uri = SecurityGuard.safeLaunchableHttpUri(url);
     if (uri != null) {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
+  }
+
+  Future<void> _openInternalWebView() async {
+    final source = ref.read(sourceRegistryProvider).getById(_manga.sourceId);
+    final url = _resolveShareUrl(source);
+    if (url.isEmpty) return;
+    final ua = ref.read(settingsProvider).value?.customUserAgent ?? '';
+    final opened = await WebViewPlatformService.openWebView(
+      url: url,
+      title: _manga.title,
+      userAgent: ua,
+    );
+    if (opened && mounted) {
+      await _refreshFromSource();
+    } else if (!opened) {
+      await _openWebViewUrl();
     }
   }
 
@@ -1090,6 +1128,8 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                 await _refreshFromSource();
                               case 'reader_mode':
                                 await _pickReaderModeOverride();
+                              case 'webview':
+                                await _openInternalWebView();
                               case 'browser':
                                 await _openWebViewUrl();
                               case 'mark_all_read':
@@ -1130,16 +1170,27 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                                 title: Text(tr('Mode Baca Khusus', 'Reading mode override')),
                               ),
                             ),
-                            if (source != null && !source.isLocal)
+                            if (source != null && !source.isLocal) ...[
+                              if (WebViewPlatformService.supportsInternalWebView)
+                                PopupMenuItem(
+                                  value: 'webview',
+                                  child: ListTile(
+                                    dense: true,
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.public_rounded),
+                                    title: Text(tr('Buka di WebView', 'Open in WebView')),
+                                  ),
+                                ),
                               PopupMenuItem(
                                 value: 'browser',
                                 child: ListTile(
                                   dense: true,
                                   contentPadding: EdgeInsets.zero,
-                                  leading: Icon(Icons.open_in_new_rounded),
+                                  leading: const Icon(Icons.open_in_new_rounded),
                                   title: Text(tr('Buka di Browser', 'Open in browser')),
                                 ),
                               ),
+                            ],
                             const PopupMenuDivider(),
                             PopupMenuItem(
                               value: 'mark_all_read',
@@ -2587,6 +2638,32 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     .read(databaseProvider)
                     .toggleChapterBookmark(ch.id, !ch.isBookmarked);
                 await _reloadLocalOnly();
+              } else if (action == 'mark_prev_read') {
+                final messenger = ScaffoldMessenger.of(context);
+                final prevIds = MangaDetailScreen.previousChapterIds(
+                  _chapters,
+                  ch,
+                );
+                if (prevIds.isNotEmpty) {
+                  await ref
+                      .read(databaseProvider)
+                      .markChaptersRead(prevIds, true);
+                  await _reloadLocalOnly();
+                }
+                if (mounted) {
+                  messenger.showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        prevIds.isEmpty
+                            ? tr('Tidak ada chapter sebelumnya.', 'No previous chapters.')
+                            : tr(
+                                '${prevIds.length} chapter sebelumnya ditandai sudah dibaca',
+                                '${prevIds.length} previous chapters marked as read',
+                              ),
+                      ),
+                    ),
+                  );
+                }
               } else if (action == 'select') {
                 setState(() => _selectedChapterIds.add(ch.id));
               }
@@ -2615,6 +2692,20 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                     ch.isBookmarked
                         ? tr('Hapus bookmark', 'Remove bookmark')
                         : tr('Bookmark chapter ini', 'Bookmark this chapter'),
+                  ),
+                ),
+              ),
+              PopupMenuItem(
+                value: 'mark_prev_read',
+                child: ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.done_all_rounded),
+                  title: Text(
+                    tr(
+                      'Tandai chapter sebelumnya dibaca',
+                      'Mark previous chapters as read',
+                    ),
                   ),
                 ),
               ),

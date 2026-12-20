@@ -58,6 +58,10 @@ class AppSettings {
     this.backgroundUpdateOnlyCharging = false,
     this.appLanguage = 'id',
     this.onboardingDismissed = false,
+    this.readerOrientation = ReaderOrientationOption.auto,
+    this.webtoonTapScroll = false,
+    this.recentGlobalSearches = const [],
+    this.recentSourceSearches = const [],
   });
 
   /// Warm amber tint used as the default blue-light filter colour.
@@ -165,6 +169,37 @@ class AppSettings {
   /// Whether the first-run "Mulai di sini" guide on Browse was closed.
   final bool onboardingDismissed;
 
+  /// Screen orientation lock while reading (Android).
+  final ReaderOrientationOption readerOrientation;
+
+  /// Webtoon mode: tap top/bottom 25% of screen to scroll up/down one viewport.
+  final bool webtoonTapScroll;
+
+  /// Recent queries submitted in Global Search (newest first, up to 10).
+  final List<String> recentGlobalSearches;
+
+  /// Recent queries submitted inside Source Browse (newest first, up to 10).
+  final List<String> recentSourceSearches;
+
+  /// Inserts [query] at the head of [current], deduplicating case-insensitively
+  /// and trimming to [maxItems].
+  static List<String> pushRecentSearch(
+    List<String> current,
+    String query, {
+    int maxItems = 10,
+  }) {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return current;
+    final lower = trimmed.toLowerCase();
+    final next = <String>[
+      trimmed,
+      for (final item in current)
+        if (item.trim().isNotEmpty && item.trim().toLowerCase() != lower)
+          item.trim(),
+    ];
+    return List.unmodifiable(next.take(maxItems).toList());
+  }
+
   /// Pixels per second scrolled by the webtoon auto-scroll for [level].
   static double autoScrollPixelsPerSecond(int level) =>
       30.0 + level.clamp(1, 10) * 45.0;
@@ -222,6 +257,10 @@ class AppSettings {
     bool? backgroundUpdateOnlyCharging,
     String? appLanguage,
     bool? onboardingDismissed,
+    ReaderOrientationOption? readerOrientation,
+    bool? webtoonTapScroll,
+    List<String>? recentGlobalSearches,
+    List<String>? recentSourceSearches,
   }) {
     return AppSettings(
       themeOption: themeOption ?? this.themeOption,
@@ -294,6 +333,14 @@ class AppSettings {
           backgroundUpdateOnlyCharging ?? this.backgroundUpdateOnlyCharging,
       appLanguage: appLanguage ?? this.appLanguage,
       onboardingDismissed: onboardingDismissed ?? this.onboardingDismissed,
+      readerOrientation: readerOrientation ?? this.readerOrientation,
+      webtoonTapScroll: webtoonTapScroll ?? this.webtoonTapScroll,
+      recentGlobalSearches: recentGlobalSearches != null
+          ? List.unmodifiable(recentGlobalSearches)
+          : this.recentGlobalSearches,
+      recentSourceSearches: recentSourceSearches != null
+          ? List.unmodifiable(recentSourceSearches)
+          : this.recentSourceSearches,
     );
   }
 
@@ -350,6 +397,10 @@ class AppSettings {
     'bg_update_only_charging': backgroundUpdateOnlyCharging ? '1' : '0',
     'app_language': appLanguage,
     'onboarding_dismissed': onboardingDismissed ? '1' : '0',
+    'reader_orientation': readerOrientation.code,
+    'webtoon_tap_scroll': webtoonTapScroll ? '1' : '0',
+    'recent_global_searches': jsonEncode(recentGlobalSearches),
+    'recent_source_searches': jsonEncode(recentSourceSearches),
   };
 
   factory AppSettings.fromKeyValues(Map<String, String> map) {
@@ -425,6 +476,12 @@ class AppSettings {
       backgroundUpdateOnlyCharging: map['bg_update_only_charging'] == '1',
       appLanguage: map['app_language'] == 'en' ? 'en' : 'id',
       onboardingDismissed: map['onboarding_dismissed'] == '1',
+      readerOrientation: ReaderOrientationOption.fromCode(
+        map['reader_orientation'],
+      ),
+      webtoonTapScroll: map['webtoon_tap_scroll'] == '1',
+      recentGlobalSearches: _decodeStringList(map['recent_global_searches']),
+      recentSourceSearches: _decodeStringList(map['recent_source_searches']),
     );
   }
 

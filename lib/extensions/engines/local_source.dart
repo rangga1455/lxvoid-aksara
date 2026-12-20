@@ -106,7 +106,7 @@ class LocalSource extends MangaSource {
   }
 
   @override
-  Future<List<SourceFilter>> getFilters() async {
+  Future<List<SourceFilter>> getFilters({bool forceRefresh = false}) async {
     final items = await _scanAllLocalManga();
     final genreSet = <String>{};
     for (final m in items) {

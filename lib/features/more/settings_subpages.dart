@@ -20,6 +20,8 @@ import 'changelog_dialog.dart';
 import 'categories_screen.dart';
 import 'download_queue_screen.dart';
 import 'language_picker.dart';
+import 'crash_log_screen.dart';
+import 'storage_manager_screen.dart';
 import 'settings_screen.dart';
 import '../browse/widgets/extension_dialogs.dart';
 import '../../core/l10n/app_language.dart';
@@ -510,6 +512,22 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                 ),
               ),
             ),
+            if (Platform.isAndroid)
+              ListTile(
+                leading: const Icon(Icons.screen_rotation_outlined),
+                title: Text(tr('Orientasi Layar Reader', 'Reader orientation')),
+                subtitle: Text(settings.readerOrientation.label),
+                onTap: () => _showChoiceDialog<ReaderOrientationOption>(
+                  context: context,
+                  title: tr('Orientasi Layar Reader', 'Reader orientation'),
+                  options: ReaderOrientationOption.values,
+                  current: settings.readerOrientation,
+                  labelOf: (e) => e.label,
+                  onSelected: (opt) => notifier.updateSettings(
+                    (s) => s.copyWith(readerOrientation: opt),
+                  ),
+                ),
+              ),
             SwitchListTile(
               secondary: const Icon(Icons.numbers_rounded),
               title: Text(tr('Tampilkan Nomor Halaman', 'Show page number')),
@@ -589,6 +607,20 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                         (s) => s.copyWith(invertTapNavigation: v),
                       )
                   : null,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.unfold_more_rounded),
+              title: Text(tr('Ketuk Atas/Bawah untuk Gulir (Webtoon)', 'Tap top/bottom to scroll (webtoon)')),
+              subtitle: Text(
+                tr(
+                  'Ketuk bagian atas/bawah layar untuk menggulir otomatis tanpa menggeser jari',
+                  'Tap the top or bottom of the screen to scroll smoothly without swiping',
+                ),
+              ),
+              value: settings.webtoonTapScroll,
+              onChanged: (v) => notifier.updateSettings(
+                (s) => s.copyWith(webtoonTapScroll: v),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
@@ -1165,6 +1197,45 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             }
           },
         ),
+        ListTile(
+          key: const ValueKey('settings-import-tachibk-tile'),
+          leading: const Icon(Icons.move_to_inbox_outlined),
+          title: Text(tr('Impor Backup Mihon (.tachibk)', 'Import Mihon backup (.tachibk)')),
+          subtitle: Text(
+            tr(
+              'Pindahkan koleksi, kategori & progres baca dari file .tachibk / .proto.gz',
+              'Migrate library, categories & progress from a .tachibk / .proto.gz file',
+            ),
+          ),
+          onTap: () async {
+            try {
+              final res = await ref
+                  .read(backupServiceProvider)
+                  .importMihonBackupFromFile();
+              if (!context.mounted || res == null) return;
+              _invalidateAllData();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    tr(
+                      'Berhasil impor ${res.mangaCount} komik, ${res.chapterCount} chapter, ${res.categoryCount} kategori baru.',
+                      'Imported ${res.mangaCount} comics, ${res.chapterCount} chapters, ${res.categoryCount} new categories.',
+                    ),
+                  ),
+                ),
+              );
+            } catch (e) {
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    tr('Gagal impor backup .tachibk: $e', 'Failed to import .tachibk: $e'),
+                  ),
+                ),
+              );
+            }
+          },
+        ),
         const Divider(),
         _sectionHeader(context, tr('Lokasi Penyimpanan', 'Storage location')),
         ListTile(
@@ -1228,6 +1299,32 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         const Divider(),
         _sectionHeader(context, tr('Cache & Pembersihan', 'Cache & cleanup')),
+        ListTile(
+          key: const ValueKey('settings-storage-manager-tile'),
+          leading: const Icon(Icons.storage_outlined),
+          title: Text(tr('Kelola Penyimpanan & Unduhan', 'Manage storage & downloads')),
+          subtitle: Text(
+            _downloadsBytes != null
+                ? tr(
+                    'Lihat ukuran per komik & hapus unduhan • Total: ${Formatters.formatBytes(_downloadsBytes!)}',
+                    'Inspect per-comic size & remove downloads • Total: ${Formatters.formatBytes(_downloadsBytes!)}',
+                  )
+                : tr(
+                    'Lihat ukuran unduhan per komik & bersihkan cache gambar',
+                    'Inspect per-comic download size & clear image cache',
+                  ),
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () async {
+            await Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const StorageManagerScreen(),
+              ),
+            );
+            _computeDownloadSize();
+            if (mounted) setState(() {});
+          },
+        ),
         ListTile(
           leading: const Icon(Icons.cleaning_services_outlined),
           title: Text(tr('Bersihkan Cache Gambar (RAM & Disk)', 'Clear image cache (RAM & disk)')),
@@ -1465,6 +1562,25 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ),
         const Divider(),
         _sectionHeader(context, tr('Diagnostik & Reset', 'Diagnostics & reset')),
+        ListTile(
+          key: const ValueKey('settings-crash-logs-tile'),
+          leading: const Icon(Icons.bug_report_outlined),
+          title: Text(tr('Log Crash & Diagnostik', 'Crash & diagnostic logs')),
+          subtitle: Text(
+            tr(
+              'Lihat, salin, atau simpan catatan crash aplikasi & ekstensi',
+              'View, copy, or save app & extension crash logs',
+            ),
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const CrashLogScreen(),
+              ),
+            );
+          },
+        ),
         ListTile(
           leading: const Icon(Icons.analytics_outlined),
           title: Text(tr('Ringkasan Database SQLite', 'SQLite database summary')),

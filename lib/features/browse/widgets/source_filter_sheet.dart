@@ -1,23 +1,37 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../models/enums.dart';
+import '../../../models/local_browse_filter.dart';
 import '../../../models/source_filter.dart';
 import '../../../core/l10n/app_language.dart';
 
+class SourceFilterSheetResult {
+  const SourceFilterSheetResult({
+    required this.filters,
+    required this.localOptions,
+  });
+
+  final List<SourceFilter> filters;
+  final LocalBrowseFilterOptions localOptions;
+}
+
 /// Opens a responsive source filter dialog (desktop) or modal sheet (mobile)
 /// supporting include/exclude genres (tri-state), sort order, checkboxes,
-/// dropdown selects, text inputs, and collapsible groups.
-///
-/// Returns the updated cloned filter list when applied, or `null` if cancelled.
-Future<List<SourceFilter>?> showSourceFilterSheet(
+/// dropdown selects, text inputs, collapsible groups, and optional client-side
+/// extra filters for sources missing Sort, Status, or Multi-Tag natively.
+Future<SourceFilterSheetResult?> showSourceFilterSheetWithLocal(
   BuildContext context, {
   required String sourceName,
   required List<SourceFilter> filters,
+  LocalBrowseFilterOptions localOptions = const LocalBrowseFilterOptions(),
+  List<String> availableLocalTags = const [],
+  Future<List<SourceFilter>> Function()? onRefreshFilters,
 }) async {
   final isWide = MediaQuery.sizeOf(context).width >= 680;
   final workingCopy = filters.deepClone();
 
   if (isWide) {
-    return showDialog<List<SourceFilter>>(
+    return showDialog<SourceFilterSheetResult>(
       context: context,
       builder: (_) => Dialog(
         clipBehavior: Clip.antiAlias,
@@ -27,13 +41,16 @@ Future<List<SourceFilter>?> showSourceFilterSheet(
           child: _SourceFilterContent(
             sourceName: sourceName,
             initialFilters: workingCopy,
+            initialLocalOptions: localOptions,
+            availableLocalTags: availableLocalTags,
+            onRefreshFilters: onRefreshFilters,
           ),
         ),
       ),
     );
   }
 
-  return showModalBottomSheet<List<SourceFilter>>(
+  return showModalBottomSheet<SourceFilterSheetResult>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
@@ -51,7 +68,10 @@ Future<List<SourceFilter>?> showSourceFilterSheet(
           child: _SourceFilterContent(
             sourceName: sourceName,
             initialFilters: workingCopy,
+            initialLocalOptions: localOptions,
+            availableLocalTags: availableLocalTags,
             isBottomSheet: true,
+            onRefreshFilters: onRefreshFilters,
           ),
         ),
       );
@@ -59,16 +79,40 @@ Future<List<SourceFilter>?> showSourceFilterSheet(
   );
 }
 
+/// Opens a responsive source filter dialog (desktop) or modal sheet (mobile).
+///
+/// Returns the updated cloned filter list when applied, or `null` if cancelled.
+Future<List<SourceFilter>?> showSourceFilterSheet(
+  BuildContext context, {
+  required String sourceName,
+  required List<SourceFilter> filters,
+  Future<List<SourceFilter>> Function()? onRefreshFilters,
+}) async {
+  final res = await showSourceFilterSheetWithLocal(
+    context,
+    sourceName: sourceName,
+    filters: filters,
+    onRefreshFilters: onRefreshFilters,
+  );
+  return res?.filters;
+}
+
 class _SourceFilterContent extends StatefulWidget {
   const _SourceFilterContent({
     required this.sourceName,
     required this.initialFilters,
+    this.initialLocalOptions = const LocalBrowseFilterOptions(),
+    this.availableLocalTags = const [],
     this.isBottomSheet = false,
+    this.onRefreshFilters,
   });
 
   final String sourceName;
   final List<SourceFilter> initialFilters;
+  final LocalBrowseFilterOptions initialLocalOptions;
+  final List<String> availableLocalTags;
   final bool isBottomSheet;
+  final Future<List<SourceFilter>> Function()? onRefreshFilters;
 
   @override
   State<_SourceFilterContent> createState() => _SourceFilterContentState();
@@ -76,13 +120,18 @@ class _SourceFilterContent extends StatefulWidget {
 
 class _SourceFilterContentState extends State<_SourceFilterContent> {
   late List<SourceFilter> _filters;
+  late LocalBrowseFilterOptions _localOptions;
   final Map<String, TextEditingController> _textControllers = {};
   final Map<String, String> _groupQueries = {};
+  String _localTagQuery = '';
+  bool _refreshing = false;
+  String? _refreshError;
 
   @override
   void initState() {
     super.initState();
     _filters = widget.initialFilters;
+    _localOptions = widget.initialLocalOptions;
     _initTextControllers(_filters);
   }
 
@@ -104,24 +153,72 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
     super.dispose();
   }
 
-  void _resetAll() {
+  void _replaceFilters(List<SourceFilter> next) {
+    _filters = next;
+    _groupQueries.clear();
+    for (final ctrl in _textControllers.values) {
+      ctrl.dispose();
+    }
+    _textControllers.clear();
+    _initTextControllers(_filters);
+  }
+
+  Future<void> _refreshFromSource() async {
+    final refresher = widget.onRefreshFilters;
+    if (refresher == null || _refreshing) return;
     setState(() {
-      _filters = _filters.resetAll();
-      _groupQueries.clear();
-      for (final ctrl in _textControllers.values) {
-        ctrl.dispose();
-      }
-      _textControllers.clear();
-      _initTextControllers(_filters);
+      _refreshing = true;
+      _refreshError = null;
     });
+    try {
+      final fresh = await refresher();
+      if (!mounted) return;
+      setState(() {
+        _replaceFilters(fresh.deepClone());
+        _refreshing = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _refreshing = false;
+        _refreshError = tr(
+          'Gagal memuat ulang filter dari sumber.',
+          'Failed to reload filters from source.',
+        );
+      });
+    }
+  }
+
+  void _resetAll() {
+    final totalActive = _filters.activeFilterCount + _localOptions.activeCount;
+    if (totalActive == 0 &&
+        _filters.looksIncomplete &&
+        widget.onRefreshFilters != null) {
+      // Matches Mihon's "Tap 'Reset' to load filters" only when filters look incomplete.
+      _refreshFromSource();
+      return;
+    }
+    setState(() {
+      _refreshError = null;
+      _localOptions = _localOptions.reset();
+      _replaceFilters(_filters.resetAll());
+    });
+    if (_filters.looksIncomplete && widget.onRefreshFilters != null) {
+      _refreshFromSource();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final activeCount = _filters.activeFilterCount;
+    final activeCount = _filters.activeFilterCount + _localOptions.activeCount;
+    final caps = SourceNativeFilterCapabilities.detect(_filters);
+    final showLocalExtra = caps.needsLocalFallback &&
+        (!caps.hasSort ||
+            !caps.hasStatus ||
+            (!caps.hasMultiTag && widget.availableLocalTags.isNotEmpty));
 
-    final listContent = _filters.isEmpty
+    final listContent = (_filters.isEmpty && !showLocalExtra)
         ? Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 36),
             child: Center(
@@ -138,6 +235,8 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (final f in _filters) _buildFilterItem(context, f),
+                if (showLocalExtra)
+                  _buildLocalExtraSection(context, caps),
               ],
             ),
           );
@@ -196,6 +295,19 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                   ],
                 ),
               ),
+              if (widget.onRefreshFilters != null)
+                IconButton(
+                  key: const ValueKey('source-filter-refresh-button'),
+                  tooltip: tr('Muat ulang filter', 'Reload filters'),
+                  icon: _refreshing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh_rounded, size: 20),
+                  onPressed: _refreshing ? null : _refreshFromSource,
+                ),
               IconButton(
                 tooltip: tr('Tutup', 'Close'),
                 icon: const Icon(Icons.close_rounded, size: 20),
@@ -204,6 +316,15 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
             ],
           ),
         ),
+        if (_refreshing) const LinearProgressIndicator(minHeight: 2),
+        if (_refreshError != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text(
+              _refreshError!,
+              style: TextStyle(fontSize: 12, color: cs.error),
+            ),
+          ),
         const Divider(height: 1),
 
         // ==================== FILTER LIST ====================
@@ -230,10 +351,16 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                   runSpacing: 6,
                   children: [
                     TextButton.icon(
+                      key: const ValueKey('source-filter-reset-button'),
                       style: TextButton.styleFrom(
                         visualDensity: VisualDensity.compact,
                       ),
-                      onPressed: activeCount > 0 ? _resetAll : null,
+                      onPressed: !_refreshing &&
+                              (activeCount > 0 ||
+                                  (_filters.looksIncomplete &&
+                                      widget.onRefreshFilters != null))
+                          ? _resetAll
+                          : null,
                       icon: const Icon(Icons.restart_alt_rounded, size: 18),
                       label: const Text('Reset'),
                     ),
@@ -249,8 +376,12 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
                         ),
                         const SizedBox(width: 6),
                         FilledButton.icon(
-                          onPressed: () =>
-                              Navigator.of(context).pop(_filters.deepClone()),
+                          onPressed: () => Navigator.of(context).pop(
+                            SourceFilterSheetResult(
+                              filters: _filters.deepClone(),
+                              localOptions: _localOptions,
+                            ),
+                          ),
                           icon: const Icon(Icons.check_rounded, size: 18),
                           label: Text(tr('Terapkan', 'Apply')),
                         ),
@@ -263,6 +394,229 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildLocalExtraSection(
+    BuildContext context,
+    SourceNativeFilterCapabilities caps,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final showTags = !caps.hasMultiTag && widget.availableLocalTags.isNotEmpty;
+    final localActive = _localOptions.activeCount;
+    final filteredTags = _localTagQuery.trim().isEmpty
+        ? widget.availableLocalTags
+        : widget.availableLocalTags
+            .where(
+              (t) => t.toLowerCase().contains(
+                    _localTagQuery.trim().toLowerCase(),
+                  ),
+            )
+            .toList();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Material(
+        key: const ValueKey('source-filter-local-extra'),
+        color: cs.surfaceContainerHigh.withValues(alpha: 0.45),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: localActive > 0
+                ? cs.primary.withValues(alpha: 0.55)
+                : cs.outlineVariant.withValues(alpha: 0.35),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            initiallyExpanded: _filters.isEmpty || localActive > 0,
+            leading: Icon(Icons.auto_awesome_outlined, size: 19, color: cs.primary),
+            title: Text(
+              localActive > 0
+                  ? tr(
+                      'Filter & Urutkan Tambahan ($localActive)',
+                      'Extra filters & sort ($localActive)',
+                    )
+                  : tr('Filter & Urutkan Tambahan', 'Extra filters & sort'),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+            ),
+            subtitle: Text(
+              tr(
+                'Saring hasil saat sumber belum punya opsi lengkap',
+                'Refine results when this source lacks built-in options',
+              ),
+              style: TextStyle(fontSize: 11.5, color: cs.onSurfaceVariant),
+            ),
+            childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+            children: [
+              if (!caps.hasSort) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tr('Urutkan Hasil', 'Sort results'),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final opt in LocalBrowseSortOption.values)
+                        ChoiceChip(
+                          label: Text(opt.label),
+                          selected: _localOptions.sort == opt,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(
+                            () => _localOptions = _localOptions.copyWith(
+                              sort: opt,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (!caps.hasStatus) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tr('Status', 'Status'),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      ChoiceChip(
+                        label: Text(tr('Semua', 'All')),
+                        selected: _localOptions.status == null,
+                        visualDensity: VisualDensity.compact,
+                        onSelected: (_) => setState(
+                          () => _localOptions = _localOptions.copyWith(
+                            clearStatus: true,
+                          ),
+                        ),
+                      ),
+                      for (final st in const [
+                        MangaStatus.ongoing,
+                        MangaStatus.completed,
+                        MangaStatus.hiatus,
+                      ])
+                        ChoiceChip(
+                          label: Text(st.label),
+                          selected: _localOptions.status == st,
+                          visualDensity: VisualDensity.compact,
+                          onSelected: (_) => setState(
+                            () => _localOptions = _localOptions.copyWith(
+                              status: st,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (showTags) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    tr(
+                      'Multi-Tag (1x sertakan, 2x kecualikan)',
+                      'Multi-tag (1x include, 2x exclude)',
+                    ),
+                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (widget.availableLocalTags.length > 10) ...[
+                  TextField(
+                    decoration: _cleanFieldDecoration(
+                      context,
+                      hintText: tr('Cari tag...', 'Search tags...'),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 18),
+                    ),
+                    onChanged: (v) => setState(() => _localTagQuery = v),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (final tag in filteredTags.take(60))
+                        _buildLocalTriTagChip(context, tag),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLocalTriTagChip(BuildContext context, String tag) {
+    final cs = Theme.of(context).colorScheme;
+    final isInc = _localOptions.includedTags.contains(tag);
+    final isExc = _localOptions.excludedTags.contains(tag);
+    return FilterChip(
+      label: Text(tag, style: const TextStyle(fontSize: 12)),
+      selected: isInc || isExc,
+      showCheckmark: false,
+      avatar: isInc
+          ? Icon(Icons.check_rounded, size: 15, color: cs.onPrimaryContainer)
+          : isExc
+              ? Icon(Icons.close_rounded, size: 15, color: cs.onErrorContainer)
+              : null,
+      selectedColor: isExc ? cs.errorContainer : cs.primaryContainer,
+      labelStyle: TextStyle(
+        color: isExc
+            ? cs.onErrorContainer
+            : isInc
+                ? cs.onPrimaryContainer
+                : cs.onSurface,
+        fontWeight: (isInc || isExc) ? FontWeight.w600 : FontWeight.normal,
+      ),
+      visualDensity: VisualDensity.compact,
+      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      onSelected: (_) {
+        final nextInc = Set<String>.from(_localOptions.includedTags);
+        final nextExc = Set<String>.from(_localOptions.excludedTags);
+        if (!isInc && !isExc) {
+          nextInc.add(tag);
+        } else if (isInc) {
+          nextInc.remove(tag);
+          nextExc.add(tag);
+        } else {
+          nextExc.remove(tag);
+        }
+        setState(() {
+          _localOptions = _localOptions.copyWith(
+            includedTags: nextInc,
+            excludedTags: nextExc,
+          );
+        });
+      },
     );
   }
 
@@ -447,6 +801,11 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
 
       case SelectSourceFilter():
         if (filter.values.isEmpty) return const SizedBox.shrink();
+        final currentIdx =
+            filter.selectedIndex.clamp(0, filter.values.length - 1);
+        if (filter.values.length > 14) {
+          return _buildSearchableSelectField(context, filter, currentIdx);
+        }
         return Padding(
           padding: const EdgeInsets.only(bottom: 14),
           child: Column(
@@ -455,8 +814,7 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
               if (filter.name.trim().isNotEmpty)
                 _fieldLabel(context, filter.name, modified: filter.isModified),
               DropdownButtonFormField<int>(
-                initialValue:
-                    filter.selectedIndex.clamp(0, filter.values.length - 1),
+                initialValue: currentIdx,
                 isExpanded: true,
                 icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 20),
                 decoration: _cleanFieldDecoration(context),
@@ -843,6 +1201,143 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
     );
   }
 
+  int _uniqueSelectOptionCount(List<String> values) {
+    final seen = <String>{};
+    for (final v in values) {
+      final k = v.trim().toLowerCase();
+      if (k.isNotEmpty) seen.add(k);
+    }
+    return seen.length;
+  }
+
+  Widget _buildSearchableSelectField(
+    BuildContext context,
+    SelectSourceFilter filter,
+    int currentIdx,
+  ) {
+    final cs = Theme.of(context).colorScheme;
+    final currentLabel = filter.values[currentIdx];
+    final uniqueCount = _uniqueSelectOptionCount(filter.values);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (filter.name.trim().isNotEmpty)
+            _fieldLabel(context, filter.name, modified: filter.isModified),
+          Material(
+            color: cs.surfaceContainerHigh.withValues(alpha: 0.65),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(
+                color: filter.isModified
+                    ? cs.primary.withValues(alpha: 0.6)
+                    : cs.outlineVariant.withValues(alpha: 0.35),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              key: ValueKey('searchable-select-${filter.id}'),
+              onTap: () => _openSearchableSelectPicker(context, filter),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 11,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        currentLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: filter.isModified
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                          color: filter.isModified
+                              ? cs.primary
+                              : cs.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cs.surfaceContainerHighest
+                            .withValues(alpha: 0.75),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '$uniqueCount',
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: cs.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    if (filter.isModified) ...[
+                      const SizedBox(width: 2),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => setState(
+                          () => filter.selectedIndex = filter.defaultIndex,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: Icon(
+                            Icons.clear_rounded,
+                            size: 17,
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(width: 4),
+                    Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: cs.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _openSearchableSelectPicker(
+    BuildContext context,
+    SelectSourceFilter filter,
+  ) async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (sheetCtx) => _SearchableSelectSheet(
+        title: filter.name.trim().isNotEmpty
+            ? filter.name
+            : tr('Pilih Opsi', 'Select option'),
+        values: filter.values,
+        selectedIndex: filter.selectedIndex.clamp(0, filter.values.length - 1),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() => filter.selectedIndex = picked);
+    }
+  }
+
   Widget _miniCounterPill(
     BuildContext context, {
     required String label,
@@ -861,6 +1356,193 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
           color: fg,
           fontSize: 11,
           fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchableSelectSheet extends StatefulWidget {
+  const _SearchableSelectSheet({
+    required this.title,
+    required this.values,
+    required this.selectedIndex,
+  });
+
+  final String title;
+  final List<String> values;
+  final int selectedIndex;
+
+  @override
+  State<_SearchableSelectSheet> createState() => _SearchableSelectSheetState();
+}
+
+class _SearchableSelectSheetState extends State<_SearchableSelectSheet> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final mq = MediaQuery.of(context);
+    final kb = mq.viewInsets.bottom;
+    final usableHeight = (mq.size.height - mq.padding.top - kb)
+        .clamp(240.0, mq.size.height);
+    final sheetHeight = (usableHeight * 0.78).clamp(240.0, usableHeight);
+
+    final q = _query.trim().toLowerCase();
+    // Deduplicate identical labels (e.g. desktop + mobile menu items scraped
+    // twice by an extension) while preserving the true native index of each item.
+    final seenLabels = <String>{};
+    final matchedIndices = <int>[];
+    for (var i = 0; i < widget.values.length; i++) {
+      final label = widget.values[i];
+      final key = label.trim().toLowerCase();
+      final isSelected = i == widget.selectedIndex;
+      if (!isSelected && !seenLabels.add(key)) continue;
+      if (isSelected) seenLabels.add(key);
+      if (q.isEmpty || key.contains(q)) {
+        matchedIndices.add(i);
+      }
+    }
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: kb),
+      child: SizedBox(
+        height: sheetHeight,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 12, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      widget.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                  ),
+                  Text(
+                    '${matchedIndices.length}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: cs.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  IconButton(
+                    tooltip: tr('Tutup', 'Close'),
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: TextField(
+                key: const ValueKey('searchable-select-search-field'),
+                controller: _searchCtrl,
+                decoration: InputDecoration(
+                  hintText: tr(
+                    'Cari di ${widget.title}...',
+                    'Search ${widget.title}...',
+                  ),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 19),
+                  suffixIcon: _query.isNotEmpty
+                      ? IconButton(
+                          tooltip: tr('Hapus', 'Clear'),
+                          icon: const Icon(Icons.clear_rounded, size: 18),
+                          onPressed: () {
+                            _searchCtrl.clear();
+                            setState(() => _query = '');
+                          },
+                        )
+                      : null,
+                  isDense: true,
+                  filled: true,
+                  fillColor: cs.surfaceContainerHigh.withValues(alpha: 0.65),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: cs.outlineVariant.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(
+                      color: cs.outlineVariant.withValues(alpha: 0.35),
+                    ),
+                  ),
+                ),
+                onChanged: (v) => setState(() => _query = v),
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: matchedIndices.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          tr(
+                            'Tidak ada opsi cocok dengan "$_query".',
+                            'No options match "$_query".',
+                          ),
+                          style: TextStyle(color: cs.onSurfaceVariant),
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: EdgeInsets.only(
+                        top: 4,
+                        bottom: 16 + mq.padding.bottom,
+                      ),
+                      itemCount: matchedIndices.length,
+                      itemBuilder: (context, pos) {
+                        final idx = matchedIndices[pos];
+                        final label = widget.values[idx];
+                        final selected = idx == widget.selectedIndex;
+                        return Material(
+                          color: selected
+                              ? cs.primaryContainer.withValues(alpha: 0.35)
+                              : Colors.transparent,
+                          child: ListTile(
+                            dense: true,
+                            title: Text(
+                              label,
+                              style: TextStyle(
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w400,
+                                color: selected ? cs.primary : cs.onSurface,
+                              ),
+                            ),
+                            trailing: selected
+                                ? Icon(
+                                    Icons.check_rounded,
+                                    color: cs.primary,
+                                    size: 20,
+                                  )
+                                : null,
+                            onTap: () => Navigator.of(context).pop(idx),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
         ),
       ),
     );

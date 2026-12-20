@@ -14,12 +14,14 @@ class FriendlyErrorInfo {
     required this.message,
     required this.technicalDetail,
     required this.icon,
+    this.isCloudflareOrBlocked = false,
   });
 
   final String title;
   final String message;
   final String technicalDetail;
   final IconData icon;
+  final bool isCloudflareOrBlocked;
 }
 
 /// Maps raw technical exceptions (`DioException`, `SocketException`,
@@ -93,6 +95,7 @@ class FriendlyError {
               tr('Situs sumber menolak akses (HTTP $statusCode) atau dilindungi Cloudflare.', 'The source site denied access (HTTP $statusCode) or is protected by Cloudflare.'),
           technicalDetail: raw,
           icon: Icons.shield_outlined,
+          isCloudflareOrBlocked: true,
         );
       }
       if (statusCode == 404) {
@@ -140,6 +143,7 @@ class FriendlyError {
             tr('Situs sumber sedang mengaktifkan proteksi Cloudflare. Coba lagi beberapa saat lagi.', 'The source site has Cloudflare protection on. Try again in a while.'),
         technicalDetail: raw,
         icon: Icons.shield_outlined,
+        isCloudflareOrBlocked: true,
       );
     }
 
