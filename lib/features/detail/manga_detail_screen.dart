@@ -394,7 +394,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               mainAxisSize: MainAxisSize.min,
               children: categories.map((cat) {
                 return CheckboxListTile(
-                  title: Text(cat.name),
+                  title: Text(cat.displayName),
                   value: selected.contains(cat.id),
                   onChanged: (v) {
                     setDlgState(() {

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 
 import '../core/database/app_database.dart';
+import '../core/l10n/app_language.dart';
 
 class BackupService {
   BackupService({AppDatabase? db}) : _db = db ?? AppDatabase.instance;
@@ -21,7 +22,10 @@ class BackupService {
     final bytes = Uint8List.fromList(utf8.encode(encoded));
 
     final savedUri = await FilePicker.saveFile(
-      dialogTitle: 'Simpan Backup Lxvoid Aksara',
+      dialogTitle: tr(
+        'Simpan Backup Lxvoid Aksara',
+        'Save Lxvoid Aksara backup',
+      ),
       fileName: fileName,
       bytes: bytes,
       mimeType: 'application/json',
@@ -34,7 +38,10 @@ class BackupService {
 
   Future<bool> restoreBackupFromFile() async {
     final picked = await FilePicker.pickFile(
-      dialogTitle: 'Pilih File Backup Lxvoid Aksara (.json)',
+      dialogTitle: tr(
+        'Pilih File Backup Lxvoid Aksara (.json)',
+        'Choose Lxvoid Aksara backup file (.json)',
+      ),
       type: FileType.custom,
       allowedExtensions: const ['json'],
     );
@@ -44,7 +51,9 @@ class BackupService {
 
     final decoded = jsonDecode(raw);
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Format file backup tidak valid');
+      throw FormatException(
+        tr('Format file backup tidak valid', 'Invalid backup file format'),
+      );
     }
     await _db.importBackupData(decoded);
     return true;
@@ -72,14 +81,22 @@ class BackupService {
         file = legacy;
       } else {
         throw FileSystemException(
-          'Belum ada file lxvoid_aksara_sync.json di folder sinkronisasi',
+          tr(
+            'Belum ada file lxvoid_aksara_sync.json di folder sinkronisasi',
+            'No lxvoid_aksara_sync.json file found in the sync folder yet',
+          ),
           file.path,
         );
       }
     }
     final decoded = jsonDecode(await file.readAsString());
     if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Format snapshot sinkronisasi tidak valid');
+      throw FormatException(
+        tr(
+          'Format snapshot sinkronisasi tidak valid',
+          'Invalid sync snapshot format',
+        ),
+      );
     }
     await _db.importBackupData(decoded);
     return true;

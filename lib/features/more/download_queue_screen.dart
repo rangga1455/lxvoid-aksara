@@ -41,7 +41,9 @@ class DownloadQueueScreen extends ConsumerWidget {
                   tr('Chapter yang kamu unduh dari halaman detail komik akan diproses di sini.', 'Chapters you download from a comic detail page are processed here.'),
             )
           : ListView.separated(
-              padding: const EdgeInsets.only(bottom: 24),
+              padding: EdgeInsets.only(
+                bottom: 24 + MediaQuery.paddingOf(context).bottom,
+              ),
               itemCount: state.tasks.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (context, index) {

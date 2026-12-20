@@ -197,13 +197,11 @@ class ExtensionReposNotifier extends AsyncNotifier<List<ExtensionRepo>> {
   Future<void> addRepo(String name, String url) async {
     await ref.read(extensionManagerProvider).addRepo(name, url);
     await refresh();
-    ref.invalidate(availableRepoExtensionsProvider);
   }
 
   Future<void> deleteRepo(int id) async {
     await ref.read(extensionManagerProvider).deleteRepo(id);
     await refresh();
-    ref.invalidate(availableRepoExtensionsProvider);
   }
 }
 

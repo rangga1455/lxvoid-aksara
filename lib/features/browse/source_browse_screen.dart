@@ -863,7 +863,12 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
           final cols = (constraints.maxWidth / 155).floor().clamp(2, 8);
           return GridView.builder(
             controller: _scrollController,
-            padding: const EdgeInsets.all(12),
+            padding: EdgeInsets.fromLTRB(
+              12,
+              12,
+              12,
+              16 + MediaQuery.paddingOf(context).bottom,
+            ),
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: cols,
               crossAxisSpacing: 10,

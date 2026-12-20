@@ -165,9 +165,10 @@ enum ReaderBgOption {
 }
 
 enum DohProviderOption {
-  none('none', 'Nonaktif (DNS Sistem)', '', ''),
+  none('none', 'Nonaktif (DNS Sistem)', 'Off (System DNS)', '', ''),
   cloudflare(
     'cloudflare',
+    'Cloudflare (1.1.1.1)',
     'Cloudflare (1.1.1.1)',
     'https://1.1.1.1/dns-query',
     'https://cloudflare-dns.com/dns-query',
@@ -175,11 +176,13 @@ enum DohProviderOption {
   google(
     'google',
     'Google (8.8.8.8)',
+    'Google (8.8.8.8)',
     'https://8.8.8.8/resolve',
     'https://dns.google/resolve',
   ),
   quad9(
     'quad9',
+    'Quad9 (9.9.9.9)',
     'Quad9 (9.9.9.9)',
     'https://9.9.9.9:5053/dns-query',
     'https://dns.quad9.net:5053/dns-query',
@@ -187,21 +190,26 @@ enum DohProviderOption {
   adguard(
     'adguard',
     'AdGuard DNS',
+    'AdGuard DNS',
     'https://94.140.14.14/resolve',
     'https://dns.adguard-dns.com/resolve',
   );
 
   const DohProviderOption(
     this.code,
-    this.label,
+    this._labelId,
+    this._labelEn,
     this.primaryEndpoint,
     this.fallbackEndpoint,
   );
 
   final String code;
-  final String label;
+  final String _labelId;
+  final String _labelEn;
   final String primaryEndpoint;
   final String fallbackEndpoint;
+
+  String get label => tr(_labelId, _labelEn);
 
   static DohProviderOption fromCode(String? code) {
     return DohProviderOption.values.firstWhere(

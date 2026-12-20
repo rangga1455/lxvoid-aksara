@@ -21,6 +21,7 @@ import 'categories_screen.dart';
 import 'download_queue_screen.dart';
 import 'language_picker.dart';
 import 'settings_screen.dart';
+import '../browse/widgets/extension_dialogs.dart';
 import '../../core/l10n/app_language.dart';
 
 class SettingsCategoryBody extends ConsumerStatefulWidget {
@@ -103,7 +104,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     SettingsNotifier notifier,
   ) {
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Bahasa', 'Language')),
         ListTile(
@@ -202,7 +203,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     final updateState = ref.watch(libraryUpdateProvider);
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Kategori', 'Categories')),
         ListTile(
@@ -464,7 +465,12 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     SettingsNotifier notifier,
   ) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        12,
+        12,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         _readerGroupCard(
           context,
@@ -815,7 +821,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
         ref.watch(downloadQueueProvider).value?.activeCount ?? 0;
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Antrean & Lokasi', 'Queue & location')),
         ListTile(
@@ -916,7 +922,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     final hasSyncFolder = settings.syncFolderPath.trim().isNotEmpty;
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Sinkronisasi Lintas Perangkat (Android ↔ Windows)', 'Cross-device sync (Android ↔ Windows)')),
         Padding(
@@ -1045,7 +1051,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     final installed = ref.watch(installedExtensionsProvider).value ?? const [];
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Ekstensi & Repositori', 'Extensions & repositories')),
         ListTile(
@@ -1114,7 +1120,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     SettingsNotifier notifier,
   ) {
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Pencadangan & Pemulihan', 'Backup & restore')),
         ListTile(
@@ -1276,7 +1282,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     final hasPin = settings.appLockPinHash.isNotEmpty;
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Kunci Aplikasi', 'App lock')),
         SwitchListTile(
@@ -1352,7 +1358,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     final histCount = ref.watch(historyProvider).value?.length ?? 0;
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         _sectionHeader(context, tr('Jaringan', 'Network')),
         ListTile(
@@ -1522,7 +1528,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
             : Platform.operatingSystem;
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 32),
+      padding: EdgeInsets.only(bottom: 32 + MediaQuery.paddingOf(context).bottom),
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 16),
@@ -1857,49 +1863,17 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
     );
   }
 
-  void _showAddRepoDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final urlCtrl = TextEditingController();
-    showDialog<void>(
+  Future<void> _showAddRepoDialog(BuildContext context) async {
+    final added = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tr('Tambah Repositori Extension', 'Add extension repository')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: nameCtrl,
-              decoration: InputDecoration(labelText: tr('Nama Repo (opsional)', 'Repo name (optional)')),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: urlCtrl,
-              decoration: const InputDecoration(
-                labelText: 'URL index.json',
-                hintText: 'https://raw.githubusercontent.com/.../index.json',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(tr('Batal', 'Cancel')),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final url = urlCtrl.text.trim();
-              if (url.isEmpty) return;
-              await ref
-                  .read(extensionReposProvider.notifier)
-                  .addRepo(nameCtrl.text.trim(), url);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: Text(tr('Tambah', 'Add')),
-          ),
-        ],
-      ),
+      builder: (_) => const AddRepoDialog(),
     );
+    if (added == true && context.mounted) {
+      showAppSnackBar(
+        context,
+        tr('Repositori ditambahkan', 'Repository added'),
+      );
+    }
   }
 
   void _showUserAgentDialog(

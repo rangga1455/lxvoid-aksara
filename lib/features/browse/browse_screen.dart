@@ -686,7 +686,7 @@ class _MultiLangSourceTile extends StatelessWidget {
         ],
       ),
       subtitle: Text(
-        '${LanguageCatalog.displayName(activeSource.lang)} • ${group.sources.length} bahasa',
+        '${LanguageCatalog.displayName(activeSource.lang)} • ${tr('${group.sources.length} bahasa', '${group.sources.length} languages')}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),

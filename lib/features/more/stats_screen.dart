@@ -84,7 +84,12 @@ class StatsScreen extends ConsumerWidget {
     final maxGenre = stats.topGenres.isEmpty ? 1 : stats.topGenres.first.count;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        32 + MediaQuery.paddingOf(context).bottom,
+      ),
       children: [
         // ==================== OVERVIEW TILES ====================
         LayoutBuilder(

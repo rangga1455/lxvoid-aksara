@@ -1100,17 +1100,31 @@ class AppDatabase {
 
   Future<int> addExtensionRepo(String name, String url) async {
     final db = await database;
+    final trimmedUrl = url.trim();
+    final existing = await db.query(
+      'extension_repos',
+      where: 'LOWER(url) = LOWER(?)',
+      whereArgs: [trimmedUrl],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      throw FormatException(
+        tr(
+          'Repositori ini sudah terdaftar.',
+          'This repository is already added.',
+        ),
+      );
+    }
     final now = DateTime.now().millisecondsSinceEpoch;
     return db.insert(
       'extension_repos',
       {
         'name': name.trim().isEmpty ? 'Custom Repo' : name.trim(),
-        'url': url.trim(),
+        'url': trimmedUrl,
         'added_at': now,
         'last_fetched_at': 0,
         'is_builtin': 0,
       },
-      conflictAlgorithm: ConflictAlgorithm.replace,
     );
   }
 

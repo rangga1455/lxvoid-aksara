@@ -1,9 +1,12 @@
 package com.lxvoid.aksara
 
 import android.content.Intent
+import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.WindowManager
+import androidx.core.view.WindowCompat
 import com.lxvoid.aksara.mihon.NativeMihonBridge
 import com.lxvoid.aksara.updates.AppUpdatePlatformBridge
 import io.flutter.embedding.android.FlutterActivity
@@ -27,6 +30,17 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Edge-to-edge drawing so content flows cleanly behind translucent
+        // system bars (matches Mihon on both 3-button and gesture navigation).
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = Color.TRANSPARENT
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = true
+        }
         handleNotificationIntent(intent)
     }
 

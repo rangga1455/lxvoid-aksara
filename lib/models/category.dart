@@ -1,3 +1,5 @@
+import '../core/l10n/app_language.dart';
+
 class MangaCategory {
   const MangaCategory({
     required this.id,
@@ -10,6 +12,19 @@ class MangaCategory {
   final String name;
   final int sortOrder;
   final bool isDefault;
+
+  /// Localized label for built-in seeded categories while preserving custom
+  /// user-created category names verbatim.
+  String get displayName {
+    switch (name.trim().toLowerCase()) {
+      case 'sedang dibaca':
+        return tr('Sedang Dibaca', 'Reading');
+      case 'favorit':
+        return tr('Favorit', 'Favorites');
+      default:
+        return name;
+    }
+  }
 
   MangaCategory copyWith({
     int? id,

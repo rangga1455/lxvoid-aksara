@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/constants.dart';
+import '../core/l10n/app_language.dart';
 import 'app_update_platform_service.dart';
 import 'http_service.dart';
 
@@ -199,7 +200,10 @@ class AppUpdateService {
         return AppUpdateCheckResult(
           status: AppUpdateCheckStatus.error,
           currentVersion: currentVersion,
-          errorMessage: 'Server rilis mengembalikan HTTP ${resp.statusCode}.',
+          errorMessage: tr(
+            'Server rilis mengembalikan HTTP ${resp.statusCode}.',
+            'Release server returned HTTP ${resp.statusCode}.',
+          ),
         );
       }
 
@@ -309,7 +313,9 @@ class AppUpdateService {
 
     final partFile = File(partPath);
     if (!await partFile.exists() || await partFile.length() <= 0) {
-      throw StateError('File APK yang diunduh kosong.');
+      throw StateError(
+        tr('File APK yang diunduh kosong.', 'Downloaded APK file is empty.'),
+      );
     }
 
     final targetFile = File(targetPath);

@@ -1,3 +1,5 @@
+import 'l10n/app_language.dart';
+
 /// Release notes bundled in the app, newest first.
 ///
 /// Shown once after an update ("Yang Baru") and from About. Kept in the app
@@ -8,6 +10,7 @@ class ChangelogEntry {
     required this.version,
     required this.date,
     required this.sections,
+    this.sectionsEn,
   });
 
   final String version;
@@ -15,8 +18,14 @@ class ChangelogEntry {
   /// ISO date, e.g. 2026-12-19.
   final String date;
 
-  /// Section title -> bullet points.
+  /// Section title -> bullet points (Indonesian).
   final Map<String, List<String>> sections;
+
+  /// Optional English release notes matching [sections].
+  final Map<String, List<String>>? sectionsEn;
+
+  Map<String, List<String>> get localizedSections =>
+      AppLang.isEnglish && sectionsEn != null ? sectionsEn! : sections;
 }
 
 const List<ChangelogEntry> kChangelog = [
@@ -49,6 +58,32 @@ const List<ChangelogEntry> kChangelog = [
         'Pesan "Tidak ada chapter yang sesuai filter" yang menyesatkan saat sumber memang kosong.',
       ],
     },
+    sectionsEn: {
+      'New': [
+        'Switch app language between Bahasa Indonesia and English via More → Bahasa / Language or Settings → Appearance.',
+        'Fresh installs automatically follow the device language (Indonesian devices get Bahasa Indonesia, others get English).',
+        'Large "Search comics in all sources" bar in Browse, plus a "Start here" quick guide for new users.',
+        'Other Sources button is now clearly labelled right below Add to Library.',
+        'Comics with no chapters on their source now explain why and offer a "Search other sources" button.',
+      ],
+      'UI': [
+        'Clearer navigation labels: Library, Updates, History, Browse, More, Extensions, Migrate.',
+        'Chapter / Pages / Bookmarks buttons on comic details now carry text labels.',
+        'Cleaner chapter rows: preview and bookmark actions moved to the ⋮ menu.',
+        'Solid reader bottom bar and clearer auto-scroll speed label.',
+        'Removed duplicate Category and Backup entries between More and Settings.',
+      ],
+      'Performance': [
+        'Smooth Pages preview grid: thumbnails load in small batches at tile size.',
+        'Very tall webtoon strips are decode-capped to keep RAM usage low.',
+        'AVIF thumbnails are downscaled on decode.',
+        'Other Sources search timeout reduced from 30 s to 15 s per source.',
+      ],
+      'Fixes': [
+        'Browse tab labels are no longer clipped or faded on narrow phones.',
+        'Fixed misleading "No chapters match the filter" message when a source has no chapters.',
+      ],
+    },
   ),
   ChangelogEntry(
     version: '1.1.0',
@@ -65,6 +100,18 @@ const List<ChangelogEntry> kChangelog = [
         'Notifikasi kecil (snackbar) setelah cek pembaruan tidak lagi menumpuk dan selalu hilang sendiri.',
       ],
     },
+    sectionsEn: {
+      'New': [
+        'Other Sources: find the same comic across all active sources with chapter counts and latest chapters.',
+        'Migrate library comics directly from the Other Sources screen.',
+        'Global Search filters for include/exclude genres, status, source language, and hiding empty sources.',
+        'Browse by genre alone without typing a title.',
+        '"What\'s new" dialog shown automatically after updating the app.',
+      ],
+      'Fixes': [
+        'Update-check snackbars no longer stack and always dismiss automatically.',
+      ],
+    },
   ),
   ChangelogEntry(
     version: '1.0.0',
@@ -76,6 +123,15 @@ const List<ChangelogEntry> kChangelog = [
         'Auto-update APK dari GitHub Releases dan notifikasi chapter baru di latar belakang.',
         'Reader webtoon & halaman, auto-scroll, filter malam, tombol volume.',
         'Library multi-select, statistik baca, unduhan .cbz, backup & restore.',
+      ],
+    },
+    sectionsEn: {
+      'Initial release': [
+        'Native on-device Mihon (.apk) extension loader on Android without a PC.',
+        'Multi-provider DNS over HTTPS with automatic failover.',
+        'GitHub Releases APK auto-updater and background chapter update notifications.',
+        'Webtoon and paged reader with auto-scroll, night filter, and volume-key paging.',
+        'Multi-select library, reading stats, .cbz downloads, and backup & restore.',
       ],
     },
   ),

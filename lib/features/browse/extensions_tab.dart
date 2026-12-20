@@ -26,6 +26,7 @@ class ExtensionsTab extends ConsumerStatefulWidget {
 class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
   static const String _repoAll = '__all__';
   static const String _repoLocalImport = '__local_import__';
+  static const String _repoManageAction = '__manage_repos__';
 
   final TextEditingController _searchCtrl = TextEditingController();
   final Debouncer _searchDebouncer = Debouncer();
@@ -190,6 +191,9 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
             selectedRepoObj: selectedRepoObj,
             isCompact: isCompact,
           ),
+        // ==================== REPO REFRESH INDICATOR ====================
+        if (availableAsync.isRefreshing)
+          const LinearProgressIndicator(minHeight: 2),
         // ==================== CONTENT LIST (LAZY SLIVERS) ====================
         Expanded(
           child: RefreshIndicator(
@@ -544,7 +548,13 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
           PopupMenuButton<String>(
             tooltip: tr('Pilih Repository', 'Choose repository'),
             initialValue: _selectedRepoUrl,
-            onSelected: (v) => setState(() => _selectedRepoUrl = v),
+            onSelected: (v) {
+              if (v == _repoManageAction) {
+                _showManageReposDialog(context);
+                return;
+              }
+              setState(() => _selectedRepoUrl = v);
+            },
             itemBuilder: (_) => [
               PopupMenuItem<String>(
                 value: _repoAll,
@@ -577,6 +587,16 @@ class _ExtensionsTabState extends ConsumerState<ExtensionsTab> {
                     selected: _selectedRepoUrl == _repoLocalImport,
                   ),
                 ),
+              const PopupMenuDivider(),
+              PopupMenuItem<String>(
+                value: _repoManageAction,
+                child: _repoMenuItemRow(
+                  context,
+                  label: tr('Kelola / Tambah Repo…', 'Manage / add repos…'),
+                  icon: Icons.add_link_rounded,
+                  selected: false,
+                ),
+              ),
             ],
             child: Container(
               constraints: const BoxConstraints(maxWidth: 108),

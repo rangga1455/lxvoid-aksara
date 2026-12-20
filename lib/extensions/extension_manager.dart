@@ -8,6 +8,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../core/constants.dart';
 import '../core/database/app_database.dart';
+import '../core/l10n/app_language.dart';
 import '../core/utils/language_catalog.dart';
 import '../core/utils/security_guard.dart';
 import '../models/extension_models.dart';
@@ -56,51 +57,177 @@ class ExtensionManager {
 
   static const int _maxExtensionPackageBytes = 50 * 1024 * 1024; // 50 MB
 
-  static bool isMihonRepoUrl(String url) {
-    final lower = url.trim().toLowerCase();
-    return lower.endsWith('.pb') || lower.endsWith('index.min.json');
+  static String _unwrapRepoDeepLink(String rawInput) {
+    var cleaned = rawInput
+        .trim()
+        .replaceAll(RegExp(r'[\r\n]+'), '')
+        .replaceAll(RegExp(r'''^["'<]+|["'>]+$'''), '')
+        .trim();
+    for (var i = 0; i < 2; i++) {
+      final uri = Uri.tryParse(cleaned);
+      if (uri == null || !uri.hasScheme) break;
+      final scheme = uri.scheme.toLowerCase();
+      if (scheme == 'http' ||
+          scheme == 'https' ||
+          scheme == 'asset' ||
+          scheme == 'file') {
+        break;
+      }
+      final embedded = uri.queryParameters['url']?.trim();
+      if (embedded == null || embedded.isEmpty) break;
+      cleaned = embedded;
+    }
+    return cleaned;
   }
 
-  /// Normalizes GitHub `github.com/<owner>/<repo>/raw/<branch>/<path>` URLs to
-  /// `raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`, and derives
-  /// the sibling `index.json` URL for Mihon v2 `.pb` repositories so each repo
-  /// can be read directly in full without Suwayomi's cross-repo deduplication.
+  static Uri _normalizeGitHubRawUri(Uri uri) {
+    final cleanedQuery = Map<String, String>.from(uri.queryParameters);
+    final rawParam = cleanedQuery['raw']?.toLowerCase();
+    if (rawParam == 'true' || rawParam == '1') {
+      cleanedQuery.remove('raw');
+    }
+    final nextQuery = cleanedQuery.isEmpty ? null : cleanedQuery;
+
+    if (uri.host.toLowerCase() == 'github.com' &&
+        uri.pathSegments.length >= 4 &&
+        (uri.pathSegments[2] == 'raw' || uri.pathSegments[2] == 'blob')) {
+      final segs = [
+        uri.pathSegments[0],
+        uri.pathSegments[1],
+        ...uri.pathSegments.sublist(3),
+      ];
+      return Uri(
+        scheme: 'https',
+        host: 'raw.githubusercontent.com',
+        pathSegments: segs,
+        queryParameters: nextQuery,
+      );
+    }
+
+    return Uri(
+      scheme: uri.scheme,
+      userInfo: uri.userInfo.isEmpty ? null : uri.userInfo,
+      host: uri.host,
+      port: uri.hasPort ? uri.port : null,
+      path: uri.path,
+      queryParameters: nextQuery,
+    );
+  }
+
+  /// Validates and canonicalizes a user-entered repository URL.
+  ///
+  /// Supports:
+  /// - Deep links copied from Keiyoushi / Mihon / Tachiyomi websites
+  ///   (`mihon://extension-store?url=...`, `tachiyomi://add-repo?url=...`)
+  /// - GitHub `/raw/` and `/blob/` URLs (converted to `raw.githubusercontent.com`)
+  /// - Bare host URLs without `https://`
+  /// Throws a [FormatException] or [SecurityException] on invalid/blocked input.
+  static String normalizeRepoUrl(String rawInput) {
+    var candidate = _unwrapRepoDeepLink(rawInput);
+    if (candidate.isEmpty) {
+      throw FormatException(
+        tr(
+          'URL repositori tidak boleh kosong.',
+          'Repository URL cannot be empty.',
+        ),
+      );
+    }
+    if (RegExp(r'\s').hasMatch(candidate)) {
+      throw FormatException(
+        tr(
+          'URL repositori tidak valid (mengandung spasi).',
+          'Invalid repository URL (contains spaces).',
+        ),
+      );
+    }
+    if (!candidate.contains('://') &&
+        RegExp(r'^[A-Za-z0-9.-]+\.[A-Za-z]{2,}(/|$)').hasMatch(candidate)) {
+      candidate = 'https://$candidate';
+    }
+
+    final uri = Uri.tryParse(candidate);
+    if (uri == null || !uri.hasScheme || uri.host.isEmpty) {
+      throw FormatException(
+        tr(
+          'Format URL tidak valid. Gunakan tautan https://… (index.pb / index.json).',
+          'Invalid URL format. Use an https://… link (index.pb / index.json).',
+        ),
+      );
+    }
+    final scheme = uri.scheme.toLowerCase();
+    if (scheme != 'http' && scheme != 'https') {
+      throw FormatException(
+        tr(
+          'URL repositori harus diawali https:// atau tautan mihon:// / tachiyomi://.',
+          'Repository URL must start with https:// or a mihon:// / tachiyomi:// link.',
+        ),
+      );
+    }
+
+    final normalized = _normalizeGitHubRawUri(uri).toString();
+    SecurityGuard.validateExternalExtensionUrl(normalized);
+    return normalized;
+  }
+
+  static bool isMihonRepoUrl(String url) {
+    final unwrapped = _unwrapRepoDeepLink(url);
+    final uri = Uri.tryParse(unwrapped);
+    final lowerPath = (uri?.path ?? unwrapped).trim().toLowerCase();
+    return lowerPath.endsWith('.pb') ||
+        lowerPath.endsWith('index.min.json') ||
+        lowerPath.endsWith('/repo.json') ||
+        lowerPath == 'repo.json';
+  }
+
+  /// Normalizes GitHub `github.com/<owner>/<repo>/(raw|blob)/<branch>/<path>`
+  /// URLs to `raw.githubusercontent.com/<owner>/<repo>/<branch>/<path>`, and
+  /// derives the sibling `index.json` URL for Mihon v2 `.pb` / `repo.json`
+  /// repositories so each repo can be read directly in full without Suwayomi's
+  /// cross-repo deduplication.
   static String? deriveSiblingMihonIndexJsonUrl(String repoUrl) {
-    final trimmed = repoUrl.trim();
-    final uri = Uri.tryParse(trimmed);
+    final unwrapped = _unwrapRepoDeepLink(repoUrl);
+    final uri = Uri.tryParse(unwrapped);
     if (uri == null ||
         (uri.scheme.toLowerCase() != 'http' &&
             uri.scheme.toLowerCase() != 'https')) {
       return null;
     }
 
-    var normalized = uri;
-    if (normalized.host.toLowerCase() == 'github.com' &&
-        normalized.pathSegments.length >= 4 &&
-        normalized.pathSegments[2] == 'raw') {
-      final segs = [
-        normalized.pathSegments[0],
-        normalized.pathSegments[1],
-        ...normalized.pathSegments.sublist(3),
-      ];
-      normalized = Uri(
-        scheme: 'https',
-        host: 'raw.githubusercontent.com',
-        pathSegments: segs,
-        query: normalized.hasQuery ? normalized.query : null,
-      );
-    }
-
+    final normalized = _normalizeGitHubRawUri(uri);
     final lowerPath = normalized.path.toLowerCase();
     if (lowerPath.endsWith('.pb')) {
       final newPath =
           '${normalized.path.substring(0, normalized.path.length - 3)}.json';
       return normalized.replace(path: newPath).toString();
     }
+    if (lowerPath.endsWith('/repo.json') || lowerPath == 'repo.json') {
+      final newPath =
+          '${normalized.path.substring(0, normalized.path.length - 'repo.json'.length)}index.json';
+      return normalized.replace(path: newPath).toString();
+    }
     if (lowerPath.endsWith('.json')) {
       return normalized.toString();
     }
     return null;
+  }
+
+  static String? _deriveIndexJsonFallbackForMinJson(String jsonUrl) {
+    final uri = Uri.tryParse(jsonUrl);
+    if (uri == null) return null;
+    final lowerPath = uri.path.toLowerCase();
+    if (lowerPath.endsWith('/index.min.json') ||
+        lowerPath == 'index.min.json') {
+      final prefix =
+          uri.path.substring(0, uri.path.length - 'index.min.json'.length);
+      return uri.replace(path: '${prefix}index.json').toString();
+    }
+    return null;
+  }
+
+  static bool _isOutdatedAppStub(List<ExtensionManifest> extensions) {
+    if (extensions.length != 1) return false;
+    final name = extensions.first.name.trim().toLowerCase();
+    return name == 'outdated app' || name.contains('outdated app');
   }
 
   static String _repoScopeKey(String repoUrl) {
@@ -208,7 +335,11 @@ class ExtensionManager {
     if (decoded is List && decoded.isNotEmpty && decoded.first is Map) {
       final first = decoded.first as Map;
       if (first['apk'] != null && first['pkg'] != null) {
-        final baseUri = Uri.tryParse(repoUrl.trim());
+        final rawBaseUri = Uri.tryParse(_unwrapRepoDeepLink(repoUrl));
+        final baseUri = (rawBaseUri != null &&
+                (rawBaseUri.scheme == 'http' || rawBaseUri.scheme == 'https'))
+            ? _normalizeGitHubRawUri(rawBaseUri)
+            : rawBaseUri;
         final manifests = <ExtensionManifest>[];
 
         for (final item in decoded) {
@@ -315,13 +446,53 @@ class ExtensionManager {
       repos.map((repo) async {
         try {
           if (isMihonRepoUrl(repo.url)) {
-            final directResult = await _tryFetchMihonCatalogDirectly(repo);
-            if (directResult != null) return directResult;
-            suwayomiFallbackRepos.add(repo);
-            return null;
+            final direct = await _tryFetchMihonCatalogDirectly(repo);
+            if (direct.result != null) return direct.result;
+            final unwrappedPath = (Uri.tryParse(_unwrapRepoDeepLink(repo.url))?.path ??
+                    repo.url)
+                .toLowerCase();
+            final isPbUrl = unwrappedPath.endsWith('.pb');
+            if (!_useNativeAndroidMihon && isPbUrl) {
+              suwayomiFallbackRepos.add(repo);
+              return null;
+            }
+            if (direct.missingSiblingIndex) {
+              return RepoFetchResult(
+                repo: repo,
+                extensions: const [],
+                error: tr(
+                  'Repo ini hanya menyediakan index.pb biner tanpa file index.json pendamping. '
+                  'Gunakan URL repo Mihon v2 yang menyediakan index.json.',
+                  'This repo only provides a binary index.pb without a companion index.json. '
+                  'Use a Mihon v2 repo that includes index.json.',
+                ),
+              );
+            }
+            if (direct.error != null) {
+              return RepoFetchResult(
+                repo: repo,
+                extensions: const [],
+                error: direct.error.toString().replaceFirst('Exception: ', ''),
+              );
+            }
+            return RepoFetchResult(
+              repo: repo,
+              extensions: const [],
+              error: tr(
+                'Katalog ekstensi dari repositori ini kosong atau formatnya tidak dikenali.',
+                'This repository catalog is empty or uses an unsupported format.',
+              ),
+            );
           }
 
-          final payload = await _loadRawJson(repo.url);
+          final unwrapped = _unwrapRepoDeepLink(repo.url);
+          final parsedUri = Uri.tryParse(unwrapped);
+          final fetchUrl = (parsedUri != null &&
+                  (parsedUri.scheme == 'http' || parsedUri.scheme == 'https'))
+              ? _normalizeGitHubRawUri(parsedUri).toString()
+              : unwrapped;
+
+          final payload = await _loadRawJson(fetchUrl);
           final directMihon = parseMihonCatalogJson(
             payload,
             repoUrl: repo.url,
@@ -360,92 +531,81 @@ class ExtensionManager {
       }),
     );
 
-    // Fallback to Suwayomi-Server ONLY for .pb repos that did not publish a sibling index.json
+    // Fallback to Suwayomi-Server ONLY for .pb repos on desktop / external Suwayomi
+    // that did not publish a sibling index.json.
     final fallbackByUrl = <String, RepoFetchResult>{};
     if (suwayomiFallbackRepos.isNotEmpty) {
-      if (_useNativeAndroidMihon) {
-        for (final repo in suwayomiFallbackRepos) {
+      final mihonStoreNames = <String, String?>{};
+      final mihonErrors = <String, String>{};
+
+      for (final repo in suwayomiFallbackRepos) {
+        try {
+          mihonStoreNames[repo.url] = await _suwayomi.addExtensionStore(repo.url);
+        } catch (e) {
+          mihonErrors[repo.url] = e.toString().replaceFirst('Exception: ', '');
+        }
+      }
+
+      List<SuwayomiExtensionInfo>? suwayomiExtsCache;
+      if (mihonErrors.length < suwayomiFallbackRepos.length) {
+        try {
+          suwayomiExtsCache = await _suwayomi.fetchExtensions();
+        } catch (e) {
+          final msg = e.toString().replaceFirst('Exception: ', '');
+          for (final r in suwayomiFallbackRepos) {
+            mihonErrors.putIfAbsent(r.url, () => msg);
+          }
+        }
+      }
+
+      for (final repo in suwayomiFallbackRepos) {
+        if (mihonErrors.containsKey(repo.url)) {
           fallbackByUrl[repo.url] = RepoFetchResult(
             repo: repo,
             extensions: const [],
-            error:
-                'Repo ini hanya menyediakan index.pb biner tanpa file index.json pendamping. '
-                'Gunakan URL index.min.json atau repo Mihon v2 dengan index.json.',
+            error: mihonErrors[repo.url],
           );
-        }
-      } else {
-        final mihonStoreNames = <String, String?>{};
-        final mihonErrors = <String, String>{};
-
-        for (final repo in suwayomiFallbackRepos) {
-          try {
-            mihonStoreNames[repo.url] = await _suwayomi.addExtensionStore(repo.url);
-          } catch (e) {
-            mihonErrors[repo.url] = e.toString().replaceFirst('Exception: ', '');
-          }
+          continue;
         }
 
-        List<SuwayomiExtensionInfo>? suwayomiExtsCache;
-        if (mihonErrors.length < suwayomiFallbackRepos.length) {
-          try {
-            suwayomiExtsCache = await _suwayomi.fetchExtensions();
-          } catch (e) {
-            final msg = e.toString().replaceFirst('Exception: ', '');
-            for (final r in suwayomiFallbackRepos) {
-              mihonErrors.putIfAbsent(r.url, () => msg);
-            }
-          }
-        }
+        final storeName = mihonStoreNames[repo.url] ?? _inferRepoName(repo);
+        final allExts = suwayomiExtsCache ?? const <SuwayomiExtensionInfo>[];
+        final matching = allExts
+            .where((e) => _matchesSuwayomiStore(e.storeIndexUrl, repo.url))
+            .toList();
+        final sourceList =
+            matching.isNotEmpty || suwayomiFallbackRepos.length > 1
+                ? matching
+                : allExts;
+        final scopeKey = _repoScopeKey(repo.url);
 
-        for (final repo in suwayomiFallbackRepos) {
-          if (mihonErrors.containsKey(repo.url)) {
-            fallbackByUrl[repo.url] = RepoFetchResult(
-              repo: repo,
-              extensions: const [],
-              error: mihonErrors[repo.url],
-            );
-            continue;
-          }
+        final manifests = sourceList
+            .map(
+              (ext) => ExtensionManifest(
+                id: 'suwayomi.pkg.$scopeKey.${ext.pkgName}',
+                name: ext.name,
+                version: ext.versionName,
+                lang: ext.lang,
+                engine: 'suwayomi_pkg',
+                baseUrl: _suwayomi.serverUrl,
+                iconUrl: ext.iconUrl,
+                nsfw: ext.isNsfw,
+                description: 'Mihon Extension (${ext.pkgName})',
+                config: {
+                  'pkgName': ext.pkgName,
+                  'storeIndexUrl': ext.storeIndexUrl,
+                },
+                repoUrl: repo.url,
+              ),
+            )
+            .toList();
 
-          final storeName = mihonStoreNames[repo.url] ?? _inferRepoName(repo);
-          final allExts = suwayomiExtsCache ?? const <SuwayomiExtensionInfo>[];
-          final matching = allExts
-              .where((e) => _matchesSuwayomiStore(e.storeIndexUrl, repo.url))
-              .toList();
-          final sourceList =
-              matching.isNotEmpty || suwayomiFallbackRepos.length > 1
-                  ? matching
-                  : allExts;
-          final scopeKey = _repoScopeKey(repo.url);
-
-          final manifests = sourceList
-              .map(
-                (ext) => ExtensionManifest(
-                  id: 'suwayomi.pkg.$scopeKey.${ext.pkgName}',
-                  name: ext.name,
-                  version: ext.versionName,
-                  lang: ext.lang,
-                  engine: 'suwayomi_pkg',
-                  baseUrl: _suwayomi.serverUrl,
-                  iconUrl: ext.iconUrl,
-                  nsfw: ext.isNsfw,
-                  description: 'Mihon Extension (${ext.pkgName})',
-                  config: {
-                    'pkgName': ext.pkgName,
-                    'storeIndexUrl': ext.storeIndexUrl,
-                  },
-                  repoUrl: repo.url,
-                ),
-              )
-              .toList();
-
-          final resolvedName = _pickBetterRepoName(repo, storeName);
-          await _db.markRepoFetched(repo.url, name: resolvedName);
-          fallbackByUrl[repo.url] = RepoFetchResult(
-            repo: repo.copyWith(name: resolvedName),
-            extensions: manifests,
-          );
-        }
+        final resolvedName = _pickBetterRepoName(repo, storeName);
+        await _db.markRepoFetched(repo.url, name: resolvedName);
+        fallbackByUrl[repo.url] = RepoFetchResult(
+          repo: repo.copyWith(name: resolvedName),
+          extensions: manifests,
+        );
       }
     }
 
@@ -462,32 +622,93 @@ class ExtensionManager {
     return results;
   }
 
-  Future<RepoFetchResult?> _tryFetchMihonCatalogDirectly(
+  Future<({RepoFetchResult? result, Object? error, bool missingSiblingIndex})>
+      _tryFetchMihonCatalogDirectly(
     ExtensionRepo repo,
   ) async {
     final jsonUrl = deriveSiblingMihonIndexJsonUrl(repo.url);
-    if (jsonUrl == null) return null;
-    try {
-      final payload = await _loadRawJson(jsonUrl);
-      final parsed = parseMihonCatalogJson(
-        payload,
-        repoUrl: repo.url,
-        serverBaseUrl: _suwayomi.serverUrl,
+    if (jsonUrl == null) {
+      return (
+        result: null,
+        error: FormatException(
+          tr(
+            'URL repositori tidak valid.',
+            'Invalid repository URL.',
+          ),
+        ),
+        missingSiblingIndex: false,
       );
-      if (parsed == null || parsed.extensions.isEmpty) return null;
-
-      final resolvedName = _pickBetterRepoName(
-        repo,
-        parsed.repoName ?? _inferRepoName(repo),
-      );
-      await _db.markRepoFetched(repo.url, name: resolvedName);
-      return RepoFetchResult(
-        repo: repo.copyWith(name: resolvedName),
-        extensions: parsed.extensions,
-      );
-    } catch (_) {
-      return null;
     }
+
+    final unwrapped = _unwrapRepoDeepLink(repo.url);
+    final isPbUrl =
+        (Uri.tryParse(unwrapped)?.path ?? unwrapped).toLowerCase().endsWith('.pb');
+    final fallbackIndexUrl = _deriveIndexJsonFallbackForMinJson(jsonUrl);
+    final candidates = <String>[
+      jsonUrl,
+      if (fallbackIndexUrl != null && fallbackIndexUrl != jsonUrl)
+        fallbackIndexUrl,
+    ];
+
+    RepoFetchResult? stubResult;
+    Object? lastError;
+    var missingSiblingIndex = false;
+
+    for (var i = 0; i < candidates.length; i++) {
+      final candidateUrl = candidates[i];
+      try {
+        final payload = await _loadRawJson(candidateUrl);
+        final parsed = parseMihonCatalogJson(
+          payload,
+          repoUrl: repo.url,
+          serverBaseUrl: _suwayomi.serverUrl,
+        );
+        if (parsed == null || parsed.extensions.isEmpty) continue;
+
+        final resolvedName = _pickBetterRepoName(
+          repo,
+          parsed.repoName ?? _inferRepoName(repo),
+        );
+        final fetchResult = RepoFetchResult(
+          repo: repo.copyWith(name: resolvedName),
+          extensions: parsed.extensions,
+        );
+
+        // Many Mihon repos (Keiyoushi, FelipeGFA, Yūzōnō) replaced index.min.json
+        // with a 1-entry "Outdated App" stub while serving the full v2 catalog at
+        // sibling index.json — prefer the full catalog whenever available.
+        if (_isOutdatedAppStub(parsed.extensions) &&
+            i + 1 < candidates.length) {
+          stubResult = fetchResult;
+          continue;
+        }
+
+        await _db.markRepoFetched(repo.url, name: resolvedName);
+        return (
+          result: fetchResult,
+          error: null,
+          missingSiblingIndex: false,
+        );
+      } catch (e) {
+        lastError = e;
+        if (isPbUrl &&
+            e is DioException &&
+            e.response?.statusCode == 404) {
+          missingSiblingIndex = true;
+        }
+      }
+    }
+
+    if (stubResult != null) {
+      await _db.markRepoFetched(repo.url, name: stubResult.repo.name);
+      return (result: stubResult, error: null, missingSiblingIndex: false);
+    }
+
+    return (
+      result: null,
+      error: lastError,
+      missingSiblingIndex: missingSiblingIndex,
+    );
   }
 
   bool _matchesSuwayomiStore(String storeIndexUrl, String repoUrl) {
@@ -533,17 +754,31 @@ class ExtensionManager {
     if (isMihonRepoUrl(url)) {
       final jsonUrl = deriveSiblingMihonIndexJsonUrl(url);
       if (jsonUrl != null) {
-        try {
-          final payload = await _loadRawJson(jsonUrl);
-          final parsed = parseMihonCatalogJson(
-            payload,
-            repoUrl: url,
-            serverBaseUrl: _suwayomi.serverUrl,
-          );
-          if (parsed != null && parsed.extensions.isNotEmpty) {
-            return parsed.extensions;
-          }
-        } catch (_) {}
+        final fallback = _deriveIndexJsonFallbackForMinJson(jsonUrl);
+        final candidates = <String>[
+          jsonUrl,
+          if (fallback != null && fallback != jsonUrl) fallback,
+        ];
+        List<ExtensionManifest>? stubExts;
+        for (var i = 0; i < candidates.length; i++) {
+          try {
+            final payload = await _loadRawJson(candidates[i]);
+            final parsed = parseMihonCatalogJson(
+              payload,
+              repoUrl: url,
+              serverBaseUrl: _suwayomi.serverUrl,
+            );
+            if (parsed != null && parsed.extensions.isNotEmpty) {
+              if (_isOutdatedAppStub(parsed.extensions) &&
+                  i + 1 < candidates.length) {
+                stubExts = parsed.extensions;
+                continue;
+              }
+              return parsed.extensions;
+            }
+          } catch (_) {}
+        }
+        if (stubExts != null) return stubExts;
       }
 
       await _suwayomi.addExtensionStore(url);
@@ -1160,7 +1395,8 @@ class ExtensionManager {
   }
 
   Future<void> addRepo(String name, String url) async {
-    await _db.addExtensionRepo(name, url);
+    final normalizedUrl = normalizeRepoUrl(url);
+    await _db.addExtensionRepo(name, normalizedUrl);
   }
 
   Future<void> deleteRepo(int repoId) async {

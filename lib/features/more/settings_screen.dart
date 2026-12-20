@@ -373,8 +373,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Widget _buildCategoryList(BuildContext context, {required bool isWide}) {
     final cs = Theme.of(context).colorScheme;
 
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(vertical: 6),
+      padding: EdgeInsets.fromLTRB(0, 6, 0, 12 + bottomInset),
       itemCount: _kSettingsCategories.length,
       itemBuilder: (context, index) {
         final item = _kSettingsCategories[index];
@@ -453,8 +454,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       );
     }
 
+    final bottomInset = MediaQuery.paddingOf(context).bottom;
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(vertical: 8),
+      padding: EdgeInsets.fromLTRB(0, 8, 0, 12 + bottomInset),
       itemCount: matches.length,
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {

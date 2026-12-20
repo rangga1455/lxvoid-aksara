@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 import 'dart:ui';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -32,6 +33,15 @@ class KomiFlowApp extends ConsumerWidget {
       themeMode: AppTheme.resolveThemeMode(settings.themeOption),
       theme: AppTheme.buildLight(settings.accentOption),
       darkTheme: AppTheme.buildDark(settings.accentOption, amoled: isAmoled),
+      builder: (context, child) {
+        final overlay = AppTheme.systemOverlayStyleFor(
+          Theme.of(context).brightness,
+        );
+        return AnnotatedRegion<SystemUiOverlayStyle>(
+          value: overlay,
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       // Re-keying the shell (not MaterialApp) refreshes every tab in the new
       // language without re-creating the PIN gate, so the app stays unlocked.
       home: _AppSecurityGate(

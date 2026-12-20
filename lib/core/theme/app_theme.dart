@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../../models/enums.dart';
 
@@ -30,6 +31,20 @@ class AppTheme {
     return _buildTheme(scheme, amoled: amoled);
   }
 
+  static SystemUiOverlayStyle systemOverlayStyleFor(Brightness brightness) {
+    final isDark = brightness == Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: isDark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: brightness,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          isDark ? Brightness.light : Brightness.dark,
+      systemNavigationBarContrastEnforced: true,
+    );
+  }
+
   static ThemeData _buildTheme(ColorScheme scheme, {required bool amoled}) {
     final isDark = scheme.brightness == Brightness.dark;
     final scaffoldBg = amoled ? Colors.black : scheme.surface;
@@ -45,6 +60,7 @@ class AppTheme {
         backgroundColor: scaffoldBg,
         surfaceTintColor: Colors.transparent,
         foregroundColor: scheme.onSurface,
+        systemOverlayStyle: systemOverlayStyleFor(scheme.brightness),
         titleTextStyle: TextStyle(
           color: scheme.onSurface,
           fontSize: 20,

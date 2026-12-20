@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 
 import '../core/constants.dart';
+import '../core/l10n/app_language.dart';
 import '../models/app_settings.dart';
 
 class NativeAppInfo {
@@ -137,6 +138,7 @@ class AppUpdatePlatformService {
               'newChapters': newChapters,
               'titles': titles,
               'summary': summary,
+              'isEnglish': AppLang.isEnglish,
             },
           )) ??
           false;
@@ -153,7 +155,11 @@ class AppUpdatePlatformService {
     try {
       return (await _channel.invokeMethod<bool>(
             'showAppUpdateNotification',
-            {'version': version, 'summary': summary},
+            {
+              'version': version,
+              'summary': summary,
+              'isEnglish': AppLang.isEnglish,
+            },
           )) ??
           false;
     } catch (_) {
@@ -163,9 +169,12 @@ class AppUpdatePlatformService {
 
   Future<ApkInstallResult> installApk(String filePath) async {
     if (!Platform.isAndroid) {
-      return const ApkInstallResult(
+      return ApkInstallResult(
         status: ApkInstallStatus.unsupported,
-        message: 'Instalasi APK hanya tersedia di Android.',
+        message: tr(
+          'Instalasi APK hanya tersedia di Android.',
+          'APK installation is only available on Android.',
+        ),
       );
     }
     try {
@@ -177,14 +186,21 @@ class AppUpdatePlatformService {
       final msg = raw?['message']?.toString() ?? '';
       return switch (status) {
         'launched' => const ApkInstallResult(status: ApkInstallStatus.launched),
-        'needs_permission' => const ApkInstallResult(
+        'needs_permission' => ApkInstallResult(
             status: ApkInstallStatus.needsPermission,
-            message:
-                'Aktifkan izin "Install aplikasi tidak dikenal" lalu tekan Pasang lagi.',
+            message: tr(
+              'Aktifkan izin "Install aplikasi tidak dikenal" lalu tekan Pasang lagi.',
+              'Allow "Install unknown apps" permission, then tap Install again.',
+            ),
           ),
         _ => ApkInstallResult(
             status: ApkInstallStatus.error,
-            message: msg.isNotEmpty ? msg : 'Gagal membuka installer APK.',
+            message: msg.isNotEmpty
+                ? msg
+                : tr(
+                    'Gagal membuka installer APK.',
+                    'Failed to open APK installer.',
+                  ),
           ),
       };
     } catch (e) {

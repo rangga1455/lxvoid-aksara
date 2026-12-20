@@ -117,7 +117,7 @@ class _EntryView extends StatelessWidget {
                 ),
               ),
             ),
-          for (final section in entry.sections.entries) ...[
+          for (final section in entry.localizedSections.entries) ...[
             Text(
               section.key,
               style: theme.textTheme.labelLarge?.copyWith(

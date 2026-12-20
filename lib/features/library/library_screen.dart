@@ -256,7 +256,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   final cat = allTabs[index];
                   final selected = index == _selectedCategoryIndex;
                   return ChoiceChip(
-                    label: Text(cat == null ? tr('Semua', 'All') : cat.name),
+                    label: Text(
+                      cat == null ? tr('Semua', 'All') : cat.displayName,
+                    ),
                     selected: selected,
                     visualDensity: VisualDensity.compact,
                     onSelected: (_) =>
@@ -957,7 +959,7 @@ class _CategoryPickerDialogState extends State<_CategoryPickerDialog> {
             for (final cat in widget.categories)
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
-                title: Text(cat.name),
+                title: Text(cat.displayName),
                 value: _picked.contains(cat.id),
                 onChanged: (v) => setState(() {
                   if (v == true) {

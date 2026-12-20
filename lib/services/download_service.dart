@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/database/app_database.dart';
+import '../core/l10n/app_language.dart';
 import '../core/utils/formatters.dart';
 import '../core/utils/security_guard.dart';
 import '../extensions/engines/native_mihon_source.dart';
@@ -245,7 +246,7 @@ class DownloadService {
         task.chapterId,
         (t) => t.copyWith(
           status: DownloadStatus.failed,
-          errorMessage: 'Source tidak tersedia',
+          errorMessage: tr('Sumber tidak tersedia', 'Source unavailable'),
         ),
       );
       return;
@@ -262,7 +263,12 @@ class DownloadService {
     try {
       final pages = await source.fetchChapterPages(chapter);
       if (pages.isEmpty) {
-        throw Exception('Chapter tidak memiliki halaman gambar');
+        throw Exception(
+          tr(
+            'Chapter tidak memiliki halaman gambar',
+            'Chapter has no image pages',
+          ),
+        );
       }
 
       _updateTask(
@@ -363,7 +369,10 @@ class DownloadService {
 
       if (downloadedCount != pages.length) {
         throw Exception(
-          'Unduhan tidak lengkap ($downloadedCount/${pages.length} halaman)',
+          tr(
+            'Unduhan tidak lengkap ($downloadedCount/${pages.length} halaman)',
+            'Incomplete download ($downloadedCount/${pages.length} pages)',
+          ),
         );
       }
 
@@ -412,7 +421,7 @@ class DownloadService {
           task.chapterId,
           (t) => t.copyWith(
             status: DownloadStatus.failed,
-            errorMessage: e.message ?? 'Gagal mengunduh',
+            errorMessage: e.message ?? tr('Gagal mengunduh', 'Download failed'),
           ),
         );
       }

@@ -126,14 +126,16 @@ class AppUpdatePlatformBridge(
                     .mapNotNull { it?.toString()?.trim() }
                     .filter { it.isNotEmpty() }
                 val summary = call.argument<String>("summary")?.trim().orEmpty()
-                val shown = showChapterUpdateNotification(newChapters, titles, summary)
+                val isEnglish = call.argument<Boolean>("isEnglish") ?: false
+                val shown = showChapterUpdateNotification(newChapters, titles, summary, isEnglish)
                 result.success(shown)
             }
 
             "showAppUpdateNotification" -> {
                 val version = call.argument<String>("version")?.trim().orEmpty()
                 val summary = call.argument<String>("summary")?.trim().orEmpty()
-                val shown = showAppUpdateNotification(version, summary)
+                val isEnglish = call.argument<Boolean>("isEnglish") ?: false
+                val shown = showAppUpdateNotification(version, summary, isEnglish)
                 result.success(shown)
             }
 
@@ -197,24 +199,32 @@ class AppUpdatePlatformBridge(
         }
     }
 
-    private fun ensureNotificationChannels() {
+    private fun ensureNotificationChannels(isEnglish: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = application.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
         val chapterChannel = NotificationChannel(
             CHANNEL_CHAPTER_UPDATES,
-            "Pembaruan Chapter Komik",
+            if (isEnglish) "Chapter Updates" else "Pembaruan Chapter Komik",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Notifikasi saat ada chapter baru di komik Library kamu"
+            description = if (isEnglish) {
+                "Notifications when new chapters arrive in your library"
+            } else {
+                "Notifikasi saat ada chapter baru di komik Koleksi kamu"
+            }
         }
 
         val appChannel = NotificationChannel(
             CHANNEL_APP_UPDATES,
-            "Pembaruan Aplikasi",
+            if (isEnglish) "App Updates" else "Pembaruan Aplikasi",
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply {
-            description = "Notifikasi saat versi baru Lxvoid Aksara tersedia"
+            description = if (isEnglish) {
+                "Notifications when a new version of Lxvoid Aksara is available"
+            } else {
+                "Notifikasi saat versi baru Lxvoid Aksara tersedia"
+            }
         }
 
         nm.createNotificationChannel(chapterChannel)
@@ -236,20 +246,33 @@ class AppUpdatePlatformBridge(
         newChapters: Int,
         titles: List<String>,
         summary: String,
+        isEnglish: Boolean,
     ): Boolean {
         if (!hasNotificationPermission()) return false
-        ensureNotificationChannels()
+        ensureNotificationChannels(isEnglish)
 
         val titleText = if (newChapters > 0) {
-            "$newChapters chapter baru tersedia"
+            if (isEnglish) {
+                if (newChapters == 1) "1 new chapter available" else "$newChapters new chapters available"
+            } else {
+                "$newChapters chapter baru tersedia"
+            }
         } else {
-            "Pembaruan Pustaka Lxvoid Aksara"
+            if (isEnglish) "Lxvoid Aksara Library Update" else "Pembaruan Koleksi Lxvoid Aksara"
         }
         val bodyText = when {
             summary.isNotBlank() -> summary
             titles.isNotEmpty() -> titles.take(4).joinToString(", ") +
-                if (titles.size > 4) " dan ${titles.size - 4} lainnya" else ""
-            else -> "Buka tab Updates untuk mulai membaca."
+                if (titles.size > 4) {
+                    if (isEnglish) " and ${titles.size - 4} more" else " dan ${titles.size - 4} lainnya"
+                } else {
+                    ""
+                }
+            else -> if (isEnglish) {
+                "Open the Updates tab to start reading."
+            } else {
+                "Buka tab Update untuk mulai membaca."
+            }
         }
 
         val builder = NotificationCompat.Builder(application, CHANNEL_CHAPTER_UPDATES)
@@ -264,7 +287,9 @@ class AppUpdatePlatformBridge(
             val inbox = NotificationCompat.InboxStyle().setBigContentTitle(titleText)
             titles.take(5).forEach { inbox.addLine(it) }
             if (titles.size > 5) {
-                inbox.setSummaryText("+${titles.size - 5} komik lainnya")
+                inbox.setSummaryText(
+                    if (isEnglish) "+${titles.size - 5} more comics" else "+${titles.size - 5} komik lainnya",
+                )
             }
             builder.setStyle(inbox)
         } else {
@@ -279,17 +304,22 @@ class AppUpdatePlatformBridge(
     private fun showAppUpdateNotification(
         version: String,
         summary: String,
+        isEnglish: Boolean,
     ): Boolean {
         if (!hasNotificationPermission()) return false
-        ensureNotificationChannels()
+        ensureNotificationChannels(isEnglish)
 
         val titleText = if (version.isNotBlank()) {
-            "Lxvoid Aksara $version tersedia"
+            if (isEnglish) "Lxvoid Aksara $version available" else "Lxvoid Aksara $version tersedia"
         } else {
-            "Pembaruan Lxvoid Aksara tersedia"
+            if (isEnglish) "Lxvoid Aksara update available" else "Pembaruan Lxvoid Aksara tersedia"
         }
         val bodyText = summary.ifBlank {
-            "Ketuk untuk melihat detail rilis dan mengunduh pembaruan."
+            if (isEnglish) {
+                "Tap to view release notes and download the update."
+            } else {
+                "Ketuk untuk melihat detail rilis dan mengunduh pembaruan."
+            }
         }
 
         val notification = NotificationCompat.Builder(application, CHANNEL_APP_UPDATES)

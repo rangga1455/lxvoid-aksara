@@ -1,12 +1,16 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:komiflow/core/changelog.dart';
 import 'package:komiflow/core/database/app_database.dart';
+import 'package:komiflow/core/theme/app_theme.dart';
 import 'package:komiflow/core/utils/formatters.dart';
+import 'package:komiflow/features/library/library_screen.dart';
 import 'package:komiflow/features/more/more_screen.dart';
 import 'package:komiflow/features/more/settings_screen.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:komiflow/core/l10n/app_language.dart';
 import 'package:komiflow/models/app_settings.dart';
+import 'package:komiflow/models/category.dart';
 import 'package:komiflow/models/enums.dart';
 
 void main() {
@@ -87,5 +91,59 @@ void main() {
     expect(AppSettings.fromKeyValues({'app_language': 'xx'}).appLanguage, 'id');
     expect(AppLanguage.fromCode('en'), AppLanguage.en);
     expect(AppLanguage.fromCode(null), AppLanguage.id);
+  });
+
+  test('kategori bawaan, DoH, dan changelog ikut berubah ke bahasa Inggris', () {
+    const reading = MangaCategory(id: 2, name: 'Sedang Dibaca', sortOrder: 1);
+    const fav = MangaCategory(id: 3, name: 'Favorit', sortOrder: 2);
+    const custom = MangaCategory(id: 4, name: 'Manhwa Favoritku', sortOrder: 3);
+
+    AppLang.current = AppLanguage.id;
+    expect(reading.displayName, 'Sedang Dibaca');
+    expect(fav.displayName, 'Favorit');
+    expect(custom.displayName, 'Manhwa Favoritku');
+    expect(DohProviderOption.none.label, 'Nonaktif (DNS Sistem)');
+    expect(kChangelog.first.localizedSections.keys, contains('Baru'));
+
+    AppLang.current = AppLanguage.en;
+    expect(reading.displayName, 'Reading');
+    expect(fav.displayName, 'Favorites');
+    expect(custom.displayName, 'Manhwa Favoritku');
+    expect(DohProviderOption.none.label, 'Off (System DNS)');
+    expect(kChangelog.first.localizedSections.keys, contains('New'));
+  });
+
+  testWidgets('chip kategori Library tampil dalam bahasa Inggris', (tester) async {
+    tester.view.physicalSize = const Size(420, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    AppLang.current = AppLanguage.en;
+
+    await tester.pumpWidget(
+      const ProviderScope(child: MaterialApp(home: LibraryScreen())),
+    );
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 150)),
+    );
+    await tester.pump();
+
+    expect(find.text('All'), findsOneWidget);
+    expect(find.text('Reading'), findsOneWidget);
+    expect(find.text('Favorites'), findsOneWidget);
+    expect(find.text('Sedang Dibaca'), findsNothing);
+    expect(find.text('Favorit'), findsNothing);
+  });
+
+  test('systemOverlayStyleFor menyetel bar navigasi transparan edge-to-edge', () {
+    final dark = AppTheme.systemOverlayStyleFor(Brightness.dark);
+    expect(dark.statusBarColor, Colors.transparent);
+    expect(dark.systemNavigationBarColor, Colors.transparent);
+    expect(dark.systemNavigationBarContrastEnforced, isTrue);
+    expect(dark.systemNavigationBarIconBrightness, Brightness.light);
+
+    final light = AppTheme.systemOverlayStyleFor(Brightness.light);
+    expect(light.systemNavigationBarColor, Colors.transparent);
+    expect(light.systemNavigationBarIconBrightness, Brightness.dark);
   });
 }

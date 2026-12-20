@@ -300,7 +300,12 @@ class _MangaSourcesScreenState extends ConsumerState<MangaSourcesScreen> {
             : null,
       ),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 32),
+        padding: EdgeInsets.fromLTRB(
+          12,
+          8,
+          12,
+          32 + MediaQuery.paddingOf(context).bottom,
+        ),
         children: [
           if (pending > 0)
             Padding(

@@ -1,11 +1,13 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
 import 'core/constants.dart';
 import 'core/database/app_database.dart';
+import 'core/l10n/app_language.dart';
 import 'core/utils/formatters.dart';
 import 'core/utils/memory_manager.dart';
 import 'extensions/source_registry.dart';
@@ -27,6 +29,7 @@ Future<void> backgroundLibraryUpdateMain() async {
     HttpOverrides.global = DohHttpOverrides();
     await AppDatabase.instance.database;
     final settings = await AppDatabase.instance.loadSettings();
+    AppLang.current = AppLanguage.fromCode(settings.appLanguage);
 
     DohService.instance.setProvider(settings.dohProvider);
     HttpService.instance.setUserAgent(settings.customUserAgent);
@@ -70,6 +73,9 @@ Future<void> backgroundLibraryUpdateMain() async {
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isAndroid) {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge).ignore();
+  }
 
   // Enable built-in DNS over HTTPS (DoH) for Dio & CachedNetworkImage
   HttpOverrides.global = DohHttpOverrides();

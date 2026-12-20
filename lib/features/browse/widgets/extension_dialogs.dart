@@ -40,6 +40,17 @@ class InstalledExtensionGroup {
   }
 }
 
+String _formatRepoInputError(Object error) {
+  if (error is FormatException) {
+    return error.message;
+  }
+  return error
+      .toString()
+      .replaceFirst('SecurityException: ', '')
+      .replaceFirst('Exception: ', '')
+      .trim();
+}
+
 /// Dialog for adding/removing extension repositories (Mihon `.pb`/`.json`,
 /// Mangayomi JS `index.json`, or Lxvoid JSON).
 class ManageReposDialog extends ConsumerStatefulWidget {
@@ -52,6 +63,9 @@ class ManageReposDialog extends ConsumerStatefulWidget {
 class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
   final TextEditingController _nameCtrl = TextEditingController();
   final TextEditingController _urlCtrl = TextEditingController();
+  bool _submitting = false;
+  String? _errorText;
+  String? _successText;
 
   @override
   void dispose() {
@@ -60,13 +74,58 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
     super.dispose();
   }
 
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final rawUrl = _urlCtrl.text.trim();
+    if (rawUrl.isEmpty) {
+      setState(() {
+        _errorText = tr(
+          'Masukkan URL repositori terlebih dahulu.',
+          'Enter a repository URL first.',
+        );
+        _successText = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+      _successText = null;
+    });
+
+    try {
+      await ref
+          .read(extensionReposProvider.notifier)
+          .addRepo(_nameCtrl.text.trim(), rawUrl);
+      if (!mounted) return;
+      _nameCtrl.clear();
+      _urlCtrl.clear();
+      setState(() {
+        _submitting = false;
+        _successText = tr(
+          'Repositori ditambahkan. Memuat daftar ekstensi…',
+          'Repository added. Loading extensions…',
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = _formatRepoInputError(e);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final repos = ref.watch(extensionReposProvider).value ?? const [];
     final cs = Theme.of(context).colorScheme;
 
     return AlertDialog(
-      title: Text(tr('Kelola Extension Repositories', 'Manage extension repositories')),
+      title: Text(
+        tr('Kelola Extension Repositories', 'Manage extension repositories'),
+      ),
       content: SizedBox(
         width: 500,
         child: SingleChildScrollView(
@@ -75,46 +134,97 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                tr('Mendukung repo Mihon / Yūzōnō / Keiyoushi / FelipeGFA (index.pb / index.min.json), Mangayomi JS (index.json), & Lxvoid Aksara JSON.', 'Supports Mihon / Yūzōnō / Keiyoushi / FelipeGFA repos (index.pb / index.min.json), Mangayomi JS (index.json), & Lxvoid Aksara JSON.'),
+                tr(
+                  'Mendukung URL index.pb, index.json, index.min.json, serta tautan mihon:// atau tachiyomi://.',
+                  'Supports index.pb, index.json, index.min.json URLs, as well as mihon:// or tachiyomi:// links.',
+                ),
                 style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               TextField(
-                controller: _nameCtrl,
+                key: const ValueKey('manage-repos-url-field'),
+                controller: _urlCtrl,
+                enabled: !_submitting,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                autocorrect: false,
+                onChanged: (_) {
+                  if (_errorText != null || _successText != null) {
+                    setState(() {
+                      _errorText = null;
+                      _successText = null;
+                    });
+                  }
+                },
+                onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  labelText: tr('Nama Repo (opsional)', 'Repo name (optional)'),
-                  hintText: tr('Contoh: Yūzōnō / FelipeGFA / Keiyoushi', 'Example: Yūzōnō / FelipeGFA / Keiyoushi'),
+                  isDense: true,
+                  labelText: tr(
+                    'URL Repo (index.pb / index.json)',
+                    'Repo URL (index.pb / index.json)',
+                  ),
+                  hintText:
+                      'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+                  errorText: _errorText,
+                  errorMaxLines: 3,
                 ),
               ),
               const SizedBox(height: 8),
               TextField(
-                controller: _urlCtrl,
+                key: const ValueKey('manage-repos-name-field'),
+                controller: _nameCtrl,
+                enabled: !_submitting,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
                 decoration: InputDecoration(
-                  labelText: tr('URL Repo (index.pb / index.json)', 'Repo URL (index.pb / index.json)'),
-                  hintText:
-                      'https://github.com/cuong-tran/manga-repo/raw/repo/index.pb',
+                  isDense: true,
+                  labelText: tr('Nama Repo (opsional)', 'Repo name (optional)'),
+                  hintText: tr(
+                    'Contoh: Keiyoushi / Yūzōnō / FelipeGFA',
+                    'Example: Keiyoushi / Yūzōnō / FelipeGFA',
+                  ),
                 ),
               ),
-              const SizedBox(height: 10),
-              Align(
-                alignment: Alignment.centerRight,
-                child: FilledButton.icon(
-                  icon: const Icon(Icons.add_rounded, size: 18),
-                  label: Text(tr('Tambah Repo', 'Add repo')),
-                  onPressed: () async {
-                    final url = _urlCtrl.text.trim();
-                    if (url.isEmpty) return;
-                    await ref
-                        .read(extensionReposProvider.notifier)
-                        .addRepo(_nameCtrl.text.trim(), url);
-                    _nameCtrl.clear();
-                    _urlCtrl.clear();
-                  },
+              if (_successText != null) ...[
+                const SizedBox(height: 10),
+                Material(
+                  color: cs.primaryContainer.withValues(alpha: 0.45),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline_rounded,
+                          size: 16,
+                          color: cs.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _successText!,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: cs.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-              const Divider(height: 24),
+              ],
+              const Divider(height: 22),
               Text(
-                tr('Repo Terdaftar (${repos.length})', 'Added repos (${repos.length})'),
+                tr(
+                  'Repo Terdaftar (${repos.length})',
+                  'Added repos (${repos.length})',
+                ),
                 style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 6),
@@ -124,6 +234,8 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
                   contentPadding: EdgeInsets.zero,
                   title: Text(
                     r.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: const TextStyle(fontWeight: FontWeight.w600),
                   ),
                   subtitle: Text(
@@ -136,11 +248,21 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
                       : IconButton(
                           tooltip: tr('Hapus Repo', 'Remove repo'),
                           icon: const Icon(Icons.delete_outline_rounded),
-                          onPressed: () {
-                            ref
-                                .read(extensionReposProvider.notifier)
-                                .deleteRepo(r.id);
-                          },
+                          onPressed: _submitting
+                              ? null
+                              : () async {
+                                  try {
+                                    await ref
+                                        .read(extensionReposProvider.notifier)
+                                        .deleteRepo(r.id);
+                                  } catch (e) {
+                                    if (!mounted) return;
+                                    setState(
+                                      () =>
+                                          _errorText = _formatRepoInputError(e),
+                                    );
+                                  }
+                                },
                         ),
                 ),
               ),
@@ -150,8 +272,164 @@ class _ManageReposDialogState extends ConsumerState<ManageReposDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.pop(context),
+          onPressed: _submitting ? null : () => Navigator.pop(context),
           child: Text(tr('Tutup', 'Close')),
+        ),
+        FilledButton.icon(
+          key: const ValueKey('manage-repos-submit-button'),
+          icon: _submitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.add_rounded, size: 18),
+          label: Text(tr('Tambah Repo', 'Add repo')),
+          onPressed: _submitting ? null : _submit,
+        ),
+      ],
+    );
+  }
+}
+
+/// Focused single-purpose dialog for adding one repository (used from
+/// Settings → Browse where the repository list is already shown underneath).
+/// Pops with `true` when a repository was added.
+class AddRepoDialog extends ConsumerStatefulWidget {
+  const AddRepoDialog({super.key});
+
+  @override
+  ConsumerState<AddRepoDialog> createState() => _AddRepoDialogState();
+}
+
+class _AddRepoDialogState extends ConsumerState<AddRepoDialog> {
+  final TextEditingController _nameCtrl = TextEditingController();
+  final TextEditingController _urlCtrl = TextEditingController();
+  bool _submitting = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_submitting) return;
+    final rawUrl = _urlCtrl.text.trim();
+    if (rawUrl.isEmpty) {
+      setState(() {
+        _errorText = tr(
+          'Masukkan URL repositori terlebih dahulu.',
+          'Enter a repository URL first.',
+        );
+      });
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _errorText = null;
+    });
+
+    try {
+      await ref
+          .read(extensionReposProvider.notifier)
+          .addRepo(_nameCtrl.text.trim(), rawUrl);
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _errorText = _formatRepoInputError(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return AlertDialog(
+      title: Text(
+        tr('Tambah Repositori Extension', 'Add extension repository'),
+      ),
+      content: SizedBox(
+        width: 460,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tr(
+                  'Mendukung URL index.pb, index.json, index.min.json, serta tautan mihon:// atau tachiyomi://.',
+                  'Supports index.pb, index.json, index.min.json URLs, as well as mihon:// or tachiyomi:// links.',
+                ),
+                style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const ValueKey('add-repo-url-field'),
+                controller: _urlCtrl,
+                enabled: !_submitting,
+                keyboardType: TextInputType.url,
+                textInputAction: TextInputAction.done,
+                autocorrect: false,
+                onChanged: (_) {
+                  if (_errorText != null) {
+                    setState(() => _errorText = null);
+                  }
+                },
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: tr(
+                    'URL Repo (index.pb / index.json)',
+                    'Repo URL (index.pb / index.json)',
+                  ),
+                  hintText:
+                      'https://github.com/keiyoushi/extensions/raw/repo/index.pb',
+                  errorText: _errorText,
+                  errorMaxLines: 3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('add-repo-name-field'),
+                controller: _nameCtrl,
+                enabled: !_submitting,
+                textInputAction: TextInputAction.done,
+                onSubmitted: (_) => _submit(),
+                decoration: InputDecoration(
+                  isDense: true,
+                  labelText: tr('Nama Repo (opsional)', 'Repo name (optional)'),
+                  hintText: tr(
+                    'Contoh: Keiyoushi / Yūzōnō / FelipeGFA',
+                    'Example: Keiyoushi / Yūzōnō / FelipeGFA',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.pop(context, false),
+          child: Text(tr('Batal', 'Cancel')),
+        ),
+        FilledButton(
+          key: const ValueKey('add-repo-submit-button'),
+          onPressed: _submitting ? null : _submit,
+          child: _submitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(tr('Tambah', 'Add')),
         ),
       ],
     );
