@@ -235,7 +235,9 @@ class _SourcePreferencesPanelState extends State<SourcePreferencesPanel> {
       absorbing: _saving,
       child: ListView.builder(
         controller: widget.scrollController,
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.only(
+          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+        ),
         itemCount: visible.length,
         itemBuilder: (context, i) => _buildTile(context, visible[i]),
       ),

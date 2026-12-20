@@ -17,11 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import java.net.URLEncoder
@@ -251,43 +247,23 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
         )
     }
 
-    private suspend fun resolveAndSerializePages(
+    private fun resolveAndSerializePages(
         source: Source,
         pages: List<Page>,
     ): List<Map<String, Any?>> {
         val httpSource = source as? HttpSource
         val sourceId = source.id.toString()
 
-        // If pages only contain page.url (lazy imageUrl resolution), resolve them
-        // concurrently with a small semaphore so reader pages load swiftly.
-        val resolvedUrls: List<String> = if (httpSource != null) {
-            val sem = Semaphore(4)
-            withContext(Dispatchers.IO) {
-                pages.map { page ->
-                    async {
-                        val direct = page.imageUrl
-                        if (!direct.isNullOrBlank()) {
-                            direct
-                        } else if (page.url.isNotBlank()) {
-                            sem.withPermit {
-                                runCatching { httpSource.getImageUrl(page) }.getOrDefault("")
-                            }
-                        } else {
-                            ""
-                        }
-                    }
-                }.awaitAll()
-            }
-        } else {
-            pages.map { it.imageUrl ?: it.url }
-        }
-
+        // Do NOT eagerly resolve `httpSource.getImageUrl(page)` for every page
+        // upfront: single-chapter galleries (e.g. Hitomi/doujin sites) can have
+        // 100–500 pages, and `NativeImageProxyServer` already resolves missing
+        // `imageUrl` lazily on demand when each page is requested.
         return pages.mapIndexed { idx, page ->
-            val imgUrl = resolvedUrls[idx]
-            val finalUrl = if (httpSource != null && (imgUrl.isNotBlank() || page.url.isNotBlank())) {
-                buildPageProxyUrl(sourceId, idx, imgUrl, page.url)
+            val direct = page.imageUrl.orEmpty()
+            val finalUrl = if (httpSource != null && (direct.isNotBlank() || page.url.isNotBlank())) {
+                buildPageProxyUrl(sourceId, idx, direct, page.url)
             } else {
-                imgUrl
+                direct.ifBlank { page.url }
             }
             mapOf(
                 "index" to idx,

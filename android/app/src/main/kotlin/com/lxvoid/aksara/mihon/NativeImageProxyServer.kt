@@ -1,6 +1,7 @@
 package com.lxvoid.aksara.mihon
 
 import android.util.Log
+import android.util.LruCache
 import eu.kanade.tachiyomi.network.GET
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.online.HttpSource
@@ -38,6 +39,10 @@ object NativeImageProxyServer {
     private var port: Int = 0
 
     private val workerPool = Executors.newFixedThreadPool(12)
+
+    // Caches lazy `source.getImageUrl(page)` results so huge single-chapter
+    // comics resolve pages on demand instead of blocking chapter open.
+    private val resolvedPageUrlCache = LruCache<String, String>(512)
 
     @Synchronized
     fun ensureStarted(): String {
@@ -139,8 +144,19 @@ object NativeImageProxyServer {
                             url = pageUrl,
                             imageUrl = imageUrl.ifBlank { null },
                         )
+                        var lazyCacheKey: String? = null
                         if (page.imageUrl.isNullOrBlank() && pageUrl.isNotBlank()) {
-                            imageUrl = resolveAbsoluteUrl(source, runBlocking { source.getImageUrl(page) })
+                            val cacheKey = "$sourceId::$pageUrl"
+                            lazyCacheKey = cacheKey
+                            imageUrl = resolvedPageUrlCache.get(cacheKey)
+                                ?: resolveAbsoluteUrl(
+                                    source,
+                                    runBlocking { source.getImageUrl(page) },
+                                ).also { resolved ->
+                                    if (resolved.isNotBlank()) {
+                                        resolvedPageUrlCache.put(cacheKey, resolved)
+                                    }
+                                }
                             page.imageUrl = imageUrl
                         }
                         if (page.imageUrl.isNullOrBlank()) {
@@ -152,7 +168,17 @@ object NativeImageProxyServer {
                         if (req.header("Referer").isNullOrBlank() && !defaultReferer.isNullOrBlank()) {
                             req = req.newBuilder().header("Referer", defaultReferer).build()
                         }
-                        streamOkHttpResponse(source, req, output, route = "page", headOnly = method == "HEAD")
+                        val statusCode = streamOkHttpResponse(
+                            source,
+                            req,
+                            output,
+                            route = "page",
+                            headOnly = method == "HEAD",
+                        )
+                        // Evict cached lazy URL on upstream error so a retry re-resolves fresh signed links.
+                        if (statusCode >= 400 && lazyCacheKey != null) {
+                            resolvedPageUrlCache.remove(lazyCacheKey)
+                        }
                     }
                     else -> writeSimpleError(output, 404, "Not Found")
                 }
@@ -182,7 +208,7 @@ object NativeImageProxyServer {
         output: BufferedOutputStream,
         route: String,
         headOnly: Boolean,
-    ) {
+    ): Int {
         val response = try {
             source.client.newCall(request).execute()
         } catch (firstErr: java.io.IOException) {
@@ -191,7 +217,7 @@ object NativeImageProxyServer {
             source.client.newCall(request).execute()
         }
 
-        response.use { resp ->
+        return response.use { resp ->
             val code = resp.code
             val reason = resp.message.ifBlank { if (code == 200) "OK" else "Error" }
             val contentType = resp.header("Content-Type") ?: "application/octet-stream"
@@ -222,6 +248,7 @@ object NativeImageProxyServer {
                 }
             }
             output.flush()
+            code
         }
     }
 

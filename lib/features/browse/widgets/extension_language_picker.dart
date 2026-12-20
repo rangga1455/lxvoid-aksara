@@ -38,14 +38,24 @@ Future<void> showExtensionLanguagePicker(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => FractionallySizedBox(
-      heightFactor: 0.84,
-      child: _ExtensionLanguagePickerContent(
-        providedCounts: languageCounts,
-        scopeLabel: scopeLabel,
-        isBottomSheet: true,
-      ),
-    ),
+    builder: (sheetCtx) {
+      final mq = MediaQuery.of(sheetCtx);
+      final keyboardInset = mq.viewInsets.bottom;
+      final usableHeight = (mq.size.height - mq.padding.top - keyboardInset)
+          .clamp(220.0, mq.size.height);
+      final sheetHeight = (usableHeight * 0.84).clamp(220.0, usableHeight);
+      return Padding(
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: SizedBox(
+          height: sheetHeight,
+          child: _ExtensionLanguagePickerContent(
+            providedCounts: languageCounts,
+            scopeLabel: scopeLabel,
+            isBottomSheet: true,
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -421,57 +431,77 @@ class _ExtensionLanguagePickerContentState
         ),
         // ==================== FOOTER ====================
         const Divider(height: 1),
-        Container(
+        Material(
           color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      selectedSorted.isEmpty
-                          ? tr('Semua bahasa ditampilkan', 'All languages shown')
-                          : tr('${selectedSorted.length} bahasa dipilih', '${selectedSorted.length} languages selected'),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                      ),
-                    ),
-                    if (selectedSorted.isNotEmpty)
-                      Text(
-                        selectedSorted
-                            .map(LanguageCatalog.shortCode)
-                            .join(', '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          color: cs.primary,
-                          fontWeight: FontWeight.w600,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: Row(
+                key: const ValueKey('language-picker-footer-row'),
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          selectedSorted.isEmpty
+                              ? tr(
+                                  'Semua bahasa ditampilkan',
+                                  'All languages shown',
+                                )
+                              : tr(
+                                  '${selectedSorted.length} bahasa dipilih',
+                                  '${selectedSorted.length} languages selected',
+                                ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 13,
+                          ),
                         ),
+                        if (selectedSorted.isNotEmpty)
+                          Text(
+                            selectedSorted
+                                .map(LanguageCatalog.shortCode)
+                                .join(', '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: cs.primary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (_selected.isNotEmpty)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
                       ),
-                  ],
-                ),
+                      onPressed: () => setState(() => _selected.clear()),
+                      child: const Text('Reset'),
+                    ),
+                  const SizedBox(width: 4),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: Text(tr('Batal', 'Cancel')),
+                  ),
+                  const SizedBox(width: 6),
+                  FilledButton(
+                    onPressed: _applyAndClose,
+                    child: Text(tr('Terapkan', 'Apply')),
+                  ),
+                ],
               ),
-              if (_selected.isNotEmpty)
-                TextButton(
-                  onPressed: () => setState(() => _selected.clear()),
-                  child: const Text('Reset'),
-                ),
-              const SizedBox(width: 4),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(tr('Batal', 'Cancel')),
-              ),
-              const SizedBox(width: 6),
-              FilledButton(
-                onPressed: _applyAndClose,
-                child: Text(tr('Terapkan', 'Apply')),
-              ),
-            ],
+            ),
           ),
         ),
       ],

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/gestures.dart';
@@ -50,10 +51,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   final Map<int, GlobalKey> _webtoonItemKeys = {};
   final Map<int, double> _webtoonItemHeights = {};
   final Map<int, int> _pageRetrySeeds = {};
+  final Set<int> _preloadedPages = <int>{};
+  final ValueNotifier<int> _currentPageNotifier = ValueNotifier<int>(0);
 
   PageController? _pageController;
   ScrollController? _webtoonScrollController;
   DateTime _lastWheelTurnAt = DateTime.fromMillisecondsSinceEpoch(0);
+  DateTime _lastWebtoonDetectAt = DateTime.fromMillisecondsSinceEpoch(0);
+  Timer? _webtoonScrollTimer;
+  Timer? _saveProgressTimer;
+  int? _pendingSavePage;
 
   late List<Chapter> _orderedChapters; // oldest -> newest for prev/next nav
   late int _chapterIdx;
@@ -129,6 +136,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   void dispose() {
+    _webtoonScrollTimer?.cancel();
+    _flushPendingProgress();
     _autoScrollTicker?.dispose();
     if (_volumeKeysActive) {
       ReaderPlatformService.disableVolumeKeyNavigation();
@@ -136,11 +145,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (_immersiveEnabled) {
       ReaderPlatformService.exitImmersive();
     }
+    _currentPageNotifier.dispose();
     _keyboardFocus.dispose();
     _webtoonTransformCtrl.dispose();
     _pageController?.dispose();
     _webtoonScrollController?.dispose();
     super.dispose();
+  }
+
+  void _setCurrentPage(int page) {
+    _currentPage = page;
+    if (_currentPageNotifier.value != page) {
+      _currentPageNotifier.value = page;
+    }
   }
 
   bool get _isDoublePage =>
@@ -255,6 +272,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _loadChapter(Chapter chapter, {int startPage = 0}) async {
+    _webtoonScrollTimer?.cancel();
+    _flushPendingProgress();
     _stopAutoScroll();
     setState(() {
       _currentChapter = chapter;
@@ -262,6 +281,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       _error = null;
       _pages = const [];
       _pageRetrySeeds.clear();
+      _preloadedPages.clear();
       _webtoonItemKeys.clear();
       _webtoonItemHeights.clear();
       _resetWebtoonPinch(notify: false);
@@ -287,9 +307,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           : startPage.clamp(0, loaded.length - 1);
 
       _recreateControllers(clampedStart, pageCount: loaded.length);
+      _setCurrentPage(clampedStart);
       setState(() {
         _pages = loaded;
-        _currentPage = clampedStart;
         _loading = false;
       });
 
@@ -435,6 +455,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final ctrl = _webtoonScrollController;
     if (ctrl == null || !ctrl.hasClients || _pages.isEmpty) return;
 
+    final now = DateTime.now();
+    if (now.difference(_lastWebtoonDetectAt) >=
+        const Duration(milliseconds: 80)) {
+      _webtoonScrollTimer?.cancel();
+      _runWebtoonPageDetect();
+    } else if (!(_webtoonScrollTimer?.isActive ?? false)) {
+      _webtoonScrollTimer = Timer(
+        const Duration(milliseconds: 90),
+        _runWebtoonPageDetect,
+      );
+    }
+  }
+
+  void _runWebtoonPageDetect() {
+    if (!mounted) return;
+    final ctrl = _webtoonScrollController;
+    if (ctrl == null || !ctrl.hasClients || _pages.isEmpty) return;
+    _lastWebtoonDetectAt = DateTime.now();
+
+    if (_webtoonItemKeys.length > 32) {
+      _webtoonItemKeys.removeWhere((_, k) => k.currentContext == null);
+    }
+
     int? detected = _detectVisibleWebtoonPage();
     if (detected == null) {
       final maxScroll = ctrl.position.maxScrollExtent;
@@ -447,8 +490,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
 
     if (detected != _currentPage) {
-      setState(() => _currentPage = detected!);
-      _saveProgress(detected);
+      _setCurrentPage(detected);
+      _scheduleSaveProgress(detected);
       _preloadAround(detected);
     }
   }
@@ -499,6 +542,35 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
   }
 
+  void _scheduleSaveProgress(int pageIndex) {
+    if (_pages.isEmpty) return;
+    // Reaching the last page immediately persists read state.
+    if (pageIndex >= _pages.length - 1) {
+      _saveProgressTimer?.cancel();
+      _pendingSavePage = null;
+      _saveProgress(pageIndex);
+      return;
+    }
+    _pendingSavePage = pageIndex;
+    _saveProgressTimer?.cancel();
+    _saveProgressTimer = Timer(const Duration(milliseconds: 450), () {
+      final page = _pendingSavePage;
+      _pendingSavePage = null;
+      if (page != null && mounted) {
+        _saveProgress(page);
+      }
+    });
+  }
+
+  void _flushPendingProgress() {
+    _saveProgressTimer?.cancel();
+    final page = _pendingSavePage;
+    _pendingSavePage = null;
+    if (page != null && _pages.isNotEmpty) {
+      _saveProgress(page);
+    }
+  }
+
   Future<void> _saveProgress(int pageIndex) async {
     if (_pages.isEmpty) return;
     final settings = ref.read(settingsProvider).value ?? const AppSettings();
@@ -541,7 +613,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void _preloadAround(int index) {
     if (!mounted) return;
     final settings = ref.read(settingsProvider).value ?? const AppSettings();
-    final ahead = settings.preloadPagesAhead.clamp(1, 5);
+    final maxAhead = _pages.length >= 60 ? 2 : 5;
+    final ahead = settings.preloadPagesAhead.clamp(1, maxAhead);
     final decodeWidth = computeReaderDecodeWidth(
       context,
       downscale: settings.downscaleReaderImages,
@@ -550,6 +623,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     for (var offset = 1; offset <= ahead; offset++) {
       final target = index + offset;
       if (target >= _pages.length) break;
+      if (!_preloadedPages.add(target)) continue;
       final page = _pages[target];
       if (page.isLocal && page.localFilePath != null) {
         final lower = page.localFilePath!.toLowerCase();
@@ -576,6 +650,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _retryPage(PageItem page) async {
+    _preloadedPages.remove(page.index);
     final url = page.imageUrl;
     if (url != null && url.isNotEmpty) {
       await UniversalImage.evictCache(url);
@@ -586,24 +661,30 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     });
   }
 
-  void _goToPage(int pageIndex) {
+  void _goToPage(int pageIndex, {bool commit = true}) {
     if (_pages.isEmpty) return;
     final clamped = pageIndex.clamp(0, _pages.length - 1);
-    setState(() => _currentPage = clamped);
-    _saveProgress(clamped);
-    _preloadAround(clamped);
+    _setCurrentPage(clamped);
+    if (commit) {
+      _scheduleSaveProgress(clamped);
+      _preloadAround(clamped);
+    }
 
     if (_activeMode == ReaderMode.webtoon) {
-      _jumpWebtoonToPage(clamped, animate: true);
+      _jumpWebtoonToPage(clamped, animate: commit);
     } else {
       final item = _pagedLayout.itemForPage(clamped);
       _currentItem = item;
       if (_pageController != null && _pageController!.hasClients) {
-        _pageController!.animateToPage(
-          item,
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOut,
-        );
+        if (commit) {
+          _pageController!.animateToPage(
+            item,
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOut,
+          );
+        } else {
+          _pageController!.jumpToPage(item);
+        }
       }
     }
   }
@@ -648,7 +729,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final layout = _pagedLayout;
     _currentItem = item;
     if (layout.isLeadingCard(item)) {
-      setState(() => _currentPage = 0);
+      _setCurrentPage(0);
       return;
     }
     final pageIdx = layout.pageForItem(item);
@@ -659,8 +740,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final progressPage = layout.isTrailingCard(item)
         ? _pages.length - 1
         : lastVisible;
-    setState(() => _currentPage = pageIdx);
-    _saveProgress(progressPage);
+    _setCurrentPage(pageIdx);
+    _scheduleSaveProgress(progressPage);
     _preloadAround(pageIdx);
   }
 
@@ -783,7 +864,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               ),
             if (settings.showPageNumber && _pages.isNotEmpty && !_showOverlay)
               Positioned(
-                bottom: 12,
+                bottom: 12 + MediaQuery.paddingOf(context).bottom,
                 left: 0,
                 right: 0,
                 child: IgnorePointer(
@@ -797,12 +878,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         color: Colors.black.withValues(alpha: 0.6),
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: Text(
-                        '${_currentPage + 1} / ${_pages.length}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
+                      child: ValueListenableBuilder<int>(
+                        valueListenable: _currentPageNotifier,
+                        builder: (_, page, _) => Text(
+                          '${page + 1} / ${_pages.length}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -850,7 +934,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Widget _buildWebtoonReader(AppSettings settings) {
-    final screenWidth = MediaQuery.sizeOf(context).width;
+    final screenSize = MediaQuery.sizeOf(context);
+    final screenWidth = screenSize.width;
+    final bottomSafe = MediaQuery.paddingOf(context).bottom;
+    final defaultPlaceholderHeight =
+        (screenSize.height * 0.65).clamp(380.0, 640.0);
     final configuredBase = settings.webtoonMaxWidthPx <= 0
         ? screenWidth
         : (screenWidth > settings.webtoonMaxWidthPx
@@ -879,7 +967,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           onInteractionEnd: (_) => _syncWebtoonPinchScale(snapIfNearOne: true),
           child: ListView.builder(
             controller: _webtoonScrollController,
-            padding: const EdgeInsets.only(top: _webtoonTopPadding, bottom: 80),
+            addAutomaticKeepAlives: false,
+            scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+            padding: EdgeInsets.only(
+              top: _webtoonTopPadding,
+              bottom: 80 + bottomSafe,
+            ),
             itemCount: leading + _pages.length + 1,
             itemBuilder: (context, index) {
               if (leading == 1 && index == 0) {
@@ -906,6 +999,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     page: page,
                     fit: BoxFit.fitWidth,
                     downscale: settings.downscaleReaderImages,
+                    placeholderHeight:
+                        _webtoonItemHeights[pageIdx] ?? defaultPlaceholderHeight,
                     retrySeed: _pageRetrySeeds[page.index] ?? 0,
                     onRetry: () => _retryPage(page),
                   ),
@@ -1332,49 +1427,57 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (total > 1)
-                  Row(
-                    children: [
-                      IconButton(
-                        tooltip: tr('Chapter Sebelumnya', 'Previous chapter'),
-                        icon: const Icon(
-                          Icons.skip_previous_rounded,
-                          color: Colors.white,
-                        ),
-                        onPressed: _chapterIdx > 0
-                            ? () => _goToChapter(_chapterIdx - 1)
-                            : null,
-                      ),
-                      Text(
-                        '${_currentPage + 1}',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      Expanded(
-                        child: Slider(
-                          value: _currentPage.toDouble().clamp(
-                            0,
-                            (total - 1).toDouble(),
+                  ValueListenableBuilder<int>(
+                    valueListenable: _currentPageNotifier,
+                    builder: (_, page, _) => Row(
+                      children: [
+                        IconButton(
+                          tooltip: tr('Chapter Sebelumnya', 'Previous chapter'),
+                          icon: const Icon(
+                            Icons.skip_previous_rounded,
+                            color: Colors.white,
                           ),
-                          min: 0,
-                          max: (total - 1).toDouble(),
-                          divisions: total > 1 ? total - 1 : 1,
-                          onChanged: (v) => _goToPage(v.round()),
+                          onPressed: _chapterIdx > 0
+                              ? () => _goToChapter(_chapterIdx - 1)
+                              : null,
                         ),
-                      ),
-                      Text(
-                        '$total',
-                        style: const TextStyle(color: Colors.white),
-                      ),
-                      IconButton(
-                        tooltip: tr('Chapter Berikutnya', 'Next chapter'),
-                        icon: const Icon(
-                          Icons.skip_next_rounded,
-                          color: Colors.white,
+                        Text(
+                          '${page + 1}',
+                          style: const TextStyle(color: Colors.white),
                         ),
-                        onPressed: _chapterIdx < _orderedChapters.length - 1
-                            ? () => _goToChapter(_chapterIdx + 1)
-                            : null,
-                      ),
-                    ],
+                        Expanded(
+                          child: Slider(
+                            value: page.toDouble().clamp(
+                              0,
+                              (total - 1).toDouble(),
+                            ),
+                            min: 0,
+                            max: (total - 1).toDouble(),
+                            divisions: total <= 80 ? total - 1 : null,
+                            onChanged: (v) => _goToPage(v.round(), commit: false),
+                            onChangeEnd: (v) {
+                              final target = v.round().clamp(0, total - 1);
+                              _scheduleSaveProgress(target);
+                              _preloadAround(target);
+                            },
+                          ),
+                        ),
+                        Text(
+                          '$total',
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                        IconButton(
+                          tooltip: tr('Chapter Berikutnya', 'Next chapter'),
+                          icon: const Icon(
+                            Icons.skip_next_rounded,
+                            color: Colors.white,
+                          ),
+                          onPressed: _chapterIdx < _orderedChapters.length - 1
+                              ? () => _goToChapter(_chapterIdx + 1)
+                              : null,
+                        ),
+                      ],
+                    ),
                   ),
                 Row(
                   key: const ValueKey('reader-bottom-controls'),
@@ -1837,6 +1940,7 @@ class _ReaderPageImage extends StatelessWidget {
     required this.downscale,
     required this.retrySeed,
     required this.onRetry,
+    this.placeholderHeight = 360,
   });
 
   final PageItem page;
@@ -1844,6 +1948,14 @@ class _ReaderPageImage extends StatelessWidget {
   final bool downscale;
   final int retrySeed;
   final VoidCallback onRetry;
+  final double placeholderHeight;
+
+  Widget _loadingBox(BuildContext context, {double? progress}) {
+    return SizedBox(
+      height: placeholderHeight,
+      child: Center(child: CircularProgressIndicator(value: progress)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1852,6 +1964,9 @@ class _ReaderPageImage extends StatelessWidget {
     final widgetKey = ValueKey(
       '${page.index}_${page.imageUrl ?? page.localFilePath ?? 'mem'}_$retrySeed',
     );
+    final webtoonPlaceholder = fit == BoxFit.fitWidth
+        ? (BuildContext ctx) => _loadingBox(ctx)
+        : null;
 
     if (page.isMemory && page.memoryBytes != null) {
       return UniversalImage.memory(
@@ -1861,6 +1976,7 @@ class _ReaderPageImage extends StatelessWidget {
         memCacheWidth: decodeWidth,
         memCacheHeight: decodeHeight,
         gaplessPlayback: true,
+        placeholder: webtoonPlaceholder,
         errorBuilder: (_) => _errorBox(),
       );
     }
@@ -1873,6 +1989,7 @@ class _ReaderPageImage extends StatelessWidget {
         memCacheWidth: decodeWidth,
         memCacheHeight: decodeHeight,
         gaplessPlayback: true,
+        placeholder: webtoonPlaceholder,
         errorBuilder: (_) => _errorBox(),
       );
     }
@@ -1888,12 +2005,8 @@ class _ReaderPageImage extends StatelessWidget {
       fit: fit,
       memCacheWidth: decodeWidth,
       memCacheHeight: decodeHeight,
-      progressIndicatorBuilder: (context, progress) {
-        return SizedBox(
-          height: 360,
-          child: Center(child: CircularProgressIndicator(value: progress)),
-        );
-      },
+      progressIndicatorBuilder: (context, progress) =>
+          _loadingBox(context, progress: progress),
       errorBuilder: (_) => _errorBox(),
     );
   }

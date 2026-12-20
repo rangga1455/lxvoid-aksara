@@ -233,11 +233,18 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
   @override
   Widget build(BuildContext context) {
     final registry = ref.watch(sourceRegistryProvider);
+    final mq = MediaQuery.of(context);
+    final keyboardInset = mq.viewInsets.bottom;
+    final usableHeight = (mq.size.height - mq.padding.top - keyboardInset)
+        .clamp(220.0, mq.size.height);
 
-    return SafeArea(
-      child: SizedBox(
-        height: MediaQuery.of(context).size.height * 0.72,
-        child: Column(
+    return Padding(
+      padding: EdgeInsets.only(bottom: keyboardInset),
+      child: SafeArea(
+        top: false,
+        child: SizedBox(
+          height: (usableHeight * 0.72).clamp(220.0, usableHeight),
+          child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
@@ -318,6 +325,7 @@ class _MigrateSearchSheetState extends ConsumerState<_MigrateSearchSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

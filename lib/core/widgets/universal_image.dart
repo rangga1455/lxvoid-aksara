@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -149,6 +150,8 @@ class UniversalImage extends StatelessWidget {
 
   static const int _maxKnownAvifUrls = 800;
   static final Set<String> _knownAvifUrls = <String>{};
+  static final Map<String, Future<void>> _inFlightPrecaches =
+      <String, Future<void>>{};
 
   static String _resolveUrl(String url) =>
       NativeMihonBridgeService.instance.normalizeProxyUrl(url);
@@ -186,7 +189,8 @@ class UniversalImage extends StatelessWidget {
 
   /// Pre-warms disk/memory cache for a URL ahead of time.
   /// Known AVIF URLs are warmed in `DefaultCacheManager` without triggering a
-  /// doomed Skia decode attempt.
+  /// doomed Skia decode attempt. Concurrent calls for the same image share a
+  /// single in-flight request.
   static Future<void> precacheNetworkUrl(
     BuildContext context,
     String url, {
@@ -197,7 +201,37 @@ class UniversalImage extends StatelessWidget {
     if (url.isEmpty) return;
     final resolved = _resolveUrl(url);
     final cacheKey = _resolveCacheKey(resolved);
-    if (_looksLikeAvifUrl(resolved) || isKnownAvifUrl(resolved)) {
+    final dedupKey = '${cacheKey ?? resolved}|$decodeWidth|$decodeHeight';
+    final existing = _inFlightPrecaches[dedupKey];
+    if (existing != null) return existing;
+
+    final future = _precacheNetworkUrlInner(
+      context,
+      resolved,
+      cacheKey: cacheKey,
+      headers: headers,
+      decodeWidth: decodeWidth,
+      decodeHeight: decodeHeight,
+    );
+    _inFlightPrecaches[dedupKey] = future;
+    try {
+      await future;
+    } finally {
+      if (identical(_inFlightPrecaches[dedupKey], future)) {
+        _inFlightPrecaches.remove(dedupKey);
+      }
+    }
+  }
+
+  static Future<void> _precacheNetworkUrlInner(
+    BuildContext context,
+    String resolved, {
+    required String? cacheKey,
+    required Map<String, String> headers,
+    required int? decodeWidth,
+    required int? decodeHeight,
+  }) async {
+    if (looksLikeAvifUrl(resolved) || isKnownAvifUrl(resolved)) {
       try {
         await DefaultCacheManager().downloadFile(
           resolved,
@@ -239,9 +273,27 @@ class UniversalImage extends StatelessWidget {
     }
   }
 
-  static bool _looksLikeAvifUrl(String url) {
-    final path = (Uri.tryParse(url)?.path ?? url).toLowerCase();
-    return path.endsWith('.avif') || path.endsWith('.avis');
+  /// Checks whether [url] (or its proxied `url` query parameter from
+  /// `NativeImageProxyServer`) points to an `.avif` / `.avis` file so Hitomi
+  /// and similar AVIF-heavy sources skip doomed Skia decode attempts.
+  @visibleForTesting
+  static bool looksLikeAvifUrl(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri != null) {
+      final path = uri.path.toLowerCase();
+      if (path.endsWith('.avif') || path.endsWith('.avis')) return true;
+      final proxied = uri.queryParameters['url'];
+      if (proxied != null && proxied.isNotEmpty) {
+        final nestedPath =
+            (Uri.tryParse(proxied)?.path ?? proxied).toLowerCase();
+        if (nestedPath.endsWith('.avif') || nestedPath.endsWith('.avis')) {
+          return true;
+        }
+      }
+      return false;
+    }
+    final lower = url.toLowerCase();
+    return lower.endsWith('.avif') || lower.endsWith('.avis');
   }
 
   /// Wraps [provider] so it decodes at the requested size. With only a width
@@ -281,6 +333,23 @@ class UniversalImage extends StatelessWidget {
     return errorBuilder(context);
   }
 
+  Widget? _buildPendingWidget(BuildContext ctx) {
+    if (progressIndicatorBuilder != null) {
+      return progressIndicatorBuilder!(ctx, null);
+    }
+    return placeholder?.call(ctx);
+  }
+
+  Widget _pendingFrameBuilder(
+    BuildContext ctx,
+    Widget child,
+    int? frame,
+    bool wasSynchronouslyLoaded,
+  ) {
+    if (wasSynchronouslyLoaded || frame != null) return child;
+    return _buildPendingWidget(ctx) ?? child;
+  }
+
   Widget _buildMemory(BuildContext context, Uint8List bytes) {
     if (isAvifBytes(bytes)) {
       return AvifImage(
@@ -293,6 +362,7 @@ class UniversalImage extends StatelessWidget {
         height: height,
         fit: fit,
         gaplessPlayback: gaplessPlayback,
+        frameBuilder: placeholder != null ? _pendingFrameBuilder : null,
         errorBuilder: (ctx, _, _) => errorBuilder(ctx),
       );
     }
@@ -302,6 +372,7 @@ class UniversalImage extends StatelessWidget {
       height: height,
       fit: fit,
       gaplessPlayback: gaplessPlayback,
+      frameBuilder: placeholder != null ? _pendingFrameBuilder : null,
       errorBuilder: (ctx, _, _) => errorBuilder(ctx),
     );
   }
@@ -319,6 +390,7 @@ class UniversalImage extends StatelessWidget {
         height: height,
         fit: fit,
         gaplessPlayback: gaplessPlayback,
+        frameBuilder: placeholder != null ? _pendingFrameBuilder : null,
         errorBuilder: (ctx, _, _) => errorBuilder(ctx),
       );
     }
@@ -328,6 +400,7 @@ class UniversalImage extends StatelessWidget {
       height: height,
       fit: fit,
       gaplessPlayback: gaplessPlayback,
+      frameBuilder: placeholder != null ? _pendingFrameBuilder : null,
       errorBuilder: (ctx, _, _) => _AvifLocalFileFallback(
         file: targetFile,
         targetWidth: memCacheWidth,
@@ -344,23 +417,39 @@ class UniversalImage extends StatelessWidget {
   Widget _buildNetwork(BuildContext context, String rawUrl) {
     final url = _resolveUrl(rawUrl);
     final cacheKey = _resolveCacheKey(url);
-    if (isKnownAvifUrl(url) || _looksLikeAvifUrl(url)) {
-      return _buildCachedAvifNetwork(url, cacheKey: cacheKey);
+    if (isKnownAvifUrl(url) || looksLikeAvifUrl(url)) {
+      return _buildCachedAvifNetwork(context, url, cacheKey: cacheKey);
     }
-
-    final avifFallback = _AvifNetworkCacheFallback(
-      url: url,
+    return _buildStandardNetwork(
+      context,
+      url,
       cacheKey: cacheKey,
-      headers: headers,
-      fit: fit,
-      width: width,
-      height: height,
-      targetWidth: memCacheWidth,
-      targetHeight: memCacheHeight,
-      placeholder: placeholder,
-      progressIndicatorBuilder: progressIndicatorBuilder,
-      errorBuilder: errorBuilder,
+      allowAvifFallback: true,
     );
+  }
+
+  Widget _buildStandardNetwork(
+    BuildContext context,
+    String url, {
+    required String? cacheKey,
+    required bool allowAvifFallback,
+  }) {
+    Widget onError(BuildContext ctx, String failedUrl) {
+      if (!allowAvifFallback) return errorBuilder(ctx);
+      return _AvifNetworkCacheFallback(
+        url: failedUrl,
+        cacheKey: cacheKey,
+        headers: headers,
+        fit: fit,
+        width: width,
+        height: height,
+        targetWidth: memCacheWidth,
+        targetHeight: memCacheHeight,
+        placeholder: placeholder,
+        progressIndicatorBuilder: progressIndicatorBuilder,
+        errorBuilder: errorBuilder,
+      );
+    }
 
     // CachedNetworkImage stretches the image when both memCacheWidth and
     // memCacheHeight are set (exact resize), so a height cap goes through a
@@ -378,6 +467,14 @@ class UniversalImage extends StatelessWidget {
         height: height,
         fit: fit,
         gaplessPlayback: gaplessPlayback,
+        // Always keep a non-zero placeholder before the first frame arrives
+        // (both before chunk events start and while Skia decodes) so webtoon
+        // ListView.builder never collapses unloaded pages to 0 px and mounts
+        // hundreds of pages at once.
+        frameBuilder:
+            (progressIndicatorBuilder != null || placeholder != null)
+            ? _pendingFrameBuilder
+            : null,
         loadingBuilder: progressIndicatorBuilder == null
             ? null
             : (ctx, child, progress) {
@@ -390,13 +487,7 @@ class UniversalImage extends StatelessWidget {
                       : null,
                 );
               },
-        frameBuilder: progressIndicatorBuilder != null
-            ? null
-            : (ctx, child, frame, wasSynchronouslyLoaded) {
-                if (wasSynchronouslyLoaded || frame != null) return child;
-                return placeholder?.call(ctx) ?? child;
-              },
-        errorBuilder: (ctx, _, _) => avifFallback,
+        errorBuilder: (ctx, _, _) => onError(ctx, url),
       );
     }
 
@@ -415,23 +506,15 @@ class UniversalImage extends StatelessWidget {
       progressIndicatorBuilder: progressIndicatorBuilder != null
           ? (ctx, _, p) => progressIndicatorBuilder!(ctx, p.progress)
           : null,
-      errorWidget: (ctx, failedUrl, _) => _AvifNetworkCacheFallback(
-        url: failedUrl,
-        cacheKey: cacheKey,
-        headers: headers,
-        fit: fit,
-        width: width,
-        height: height,
-        targetWidth: memCacheWidth,
-        targetHeight: memCacheHeight,
-        placeholder: placeholder,
-        progressIndicatorBuilder: progressIndicatorBuilder,
-        errorBuilder: errorBuilder,
-      ),
+      errorWidget: (ctx, failedUrl, _) => onError(ctx, failedUrl),
     );
   }
 
-  Widget _buildCachedAvifNetwork(String url, {String? cacheKey}) {
+  Widget _buildCachedAvifNetwork(
+    BuildContext context,
+    String url, {
+    String? cacheKey,
+  }) {
     return AvifImage(
       image: _SafeCachedNetworkAvifProvider(
         url,
@@ -444,6 +527,11 @@ class UniversalImage extends StatelessWidget {
       height: height,
       fit: fit,
       gaplessPlayback: gaplessPlayback,
+      // Hold placeholder height while libavif decodes after download finishes.
+      frameBuilder:
+          (progressIndicatorBuilder != null || placeholder != null)
+          ? _pendingFrameBuilder
+          : null,
       loadingBuilder: (ctx, child, loadingProgress) {
         if (loadingProgress == null) return child;
         if (progressIndicatorBuilder != null) {
@@ -455,7 +543,18 @@ class UniversalImage extends StatelessWidget {
         }
         return placeholder != null ? placeholder!(ctx) : child;
       },
-      errorBuilder: (ctx, _, _) => errorBuilder(ctx),
+      errorBuilder: (ctx, error, _) {
+        if (error is _NotAvifImageException) {
+          _knownAvifUrls.remove(_avifTrackingKey(url));
+          return _buildStandardNetwork(
+            ctx,
+            url,
+            cacheKey: cacheKey,
+            allowAvifFallback: false,
+          );
+        }
+        return errorBuilder(ctx);
+      },
     );
   }
 }
@@ -562,6 +661,13 @@ class _AvifNetworkCacheFallbackState extends State<_AvifNetworkCacheFallback> {
         height: widget.height,
         fit: widget.fit,
         gaplessPlayback: true,
+        frameBuilder: (ctx, child, frame, wasSynchronouslyLoaded) {
+          if (wasSynchronouslyLoaded || frame != null) return child;
+          if (widget.progressIndicatorBuilder != null) {
+            return widget.progressIndicatorBuilder!(ctx, null);
+          }
+          return widget.placeholder?.call(ctx) ?? child;
+        },
         errorBuilder: (ctx, _, _) => widget.errorBuilder(ctx),
       );
     }
@@ -636,6 +742,12 @@ class _AvifLocalFileFallbackState extends State<_AvifLocalFileFallback> {
         height: widget.height,
         fit: widget.fit,
         gaplessPlayback: true,
+        frameBuilder: widget.placeholder == null
+            ? null
+            : (ctx, child, frame, wasSynchronouslyLoaded) {
+                if (wasSynchronouslyLoaded || frame != null) return child;
+                return widget.placeholder!(ctx);
+              },
         errorBuilder: (ctx, _, _) => widget.errorBuilder(ctx),
       );
     }
@@ -815,7 +927,7 @@ class _SafeCachedNetworkAvifProvider
           final bytes = await event.file.readAsBytes();
           if (bytes.isEmpty || !isAvifBytes(bytes)) {
             PaintingBinding.instance.imageCache.evict(key);
-            throw StateError('$url is not a valid AVIF image.');
+            throw _NotAvifImageException(url);
           }
           final codec = _avifCodecFor(
             bytes,
@@ -887,6 +999,50 @@ AvifCodec _avifCodecFor(
   return (width: w < 1 ? 1 : w, height: h < 1 ? 1 : h);
 }
 
+class _NotAvifImageException implements Exception {
+  const _NotAvifImageException(this.url);
+  final String url;
+
+  @override
+  String toString() => '$url is not a valid AVIF image.';
+}
+
+/// Limits concurrent native `libavif` decodes so huge single-chapter galleries
+/// (e.g. Hitomi.la with 100–500 AVIF pages) cannot spike RGBA memory or starve
+/// UI/raster threads with dozens of simultaneous FFI decodes.
+class AvifDecodePool {
+  AvifDecodePool._();
+
+  static int maxConcurrent = 2;
+  static int _active = 0;
+  static final Queue<Completer<void>> _waiting = Queue<Completer<void>>();
+
+  @visibleForTesting
+  static int get activeCount => _active;
+
+  @visibleForTesting
+  static int get waitingCount => _waiting.length;
+
+  static Future<T> run<T>(Future<T> Function() task) async {
+    if (_active < maxConcurrent) {
+      _active++;
+    } else {
+      final gate = Completer<void>();
+      _waiting.add(gate);
+      await gate.future;
+    }
+    try {
+      return await task();
+    } finally {
+      _active--;
+      while (_waiting.isNotEmpty && _active < maxConcurrent) {
+        _active++;
+        _waiting.removeFirst().complete();
+      }
+    }
+  }
+}
+
 class _SizedAvifCodec implements AvifCodec {
   _SizedAvifCodec(this._bytes, {this.targetWidth, this.targetHeight});
 
@@ -904,32 +1060,34 @@ class _SizedAvifCodec implements AvifCodec {
   Future<void> ready() async {}
 
   @override
-  Future<AvifFrameInfo> getNextFrame() async {
-    final frame = await avif_platform.FlutterAvifPlatform.api
-        .decodeSingleFrameImage(avifBytes: _bytes);
-    final data = frame.data;
-    final pixels = data is Uint8List ? data : Uint8List.fromList(data);
-    final target = fitDecodeSize(
-      frame.width,
-      frame.height,
-      targetWidth: targetWidth,
-      targetHeight: targetHeight,
-    );
-    final completer = Completer<ui.Image>();
-    ui.decodeImageFromPixels(
-      pixels,
-      frame.width,
-      frame.height,
-      ui.PixelFormat.rgba8888,
-      completer.complete,
-      targetWidth: target?.width,
-      targetHeight: target?.height,
-    );
-    final image = await completer.future;
-    return AvifFrameInfo(
-      image: image,
-      duration: Duration(milliseconds: (frame.duration * 1000).round()),
-    );
+  Future<AvifFrameInfo> getNextFrame() {
+    return AvifDecodePool.run(() async {
+      final frame = await avif_platform.FlutterAvifPlatform.api
+          .decodeSingleFrameImage(avifBytes: _bytes);
+      final data = frame.data;
+      final pixels = data is Uint8List ? data : Uint8List.fromList(data);
+      final target = fitDecodeSize(
+        frame.width,
+        frame.height,
+        targetWidth: targetWidth,
+        targetHeight: targetHeight,
+      );
+      final completer = Completer<ui.Image>();
+      ui.decodeImageFromPixels(
+        pixels,
+        frame.width,
+        frame.height,
+        ui.PixelFormat.rgba8888,
+        completer.complete,
+        targetWidth: target?.width,
+        targetHeight: target?.height,
+      );
+      final image = await completer.future;
+      return AvifFrameInfo(
+        image: image,
+        duration: Duration(milliseconds: (frame.duration * 1000).round()),
+      );
+    });
   }
 
   @override

@@ -38,14 +38,24 @@ Future<List<SourceFilter>?> showSourceFilterSheet(
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => FractionallySizedBox(
-      heightFactor: 0.86,
-      child: _SourceFilterContent(
-        sourceName: sourceName,
-        initialFilters: workingCopy,
-        isBottomSheet: true,
-      ),
-    ),
+    builder: (sheetCtx) {
+      final mq = MediaQuery.of(sheetCtx);
+      final keyboardInset = mq.viewInsets.bottom;
+      final usableHeight = (mq.size.height - mq.padding.top - keyboardInset)
+          .clamp(220.0, mq.size.height);
+      final sheetHeight = (usableHeight * 0.86).clamp(220.0, usableHeight);
+      return Padding(
+        padding: EdgeInsets.only(bottom: keyboardInset),
+        child: SizedBox(
+          height: sheetHeight,
+          child: _SourceFilterContent(
+            sourceName: sourceName,
+            initialFilters: workingCopy,
+            isBottomSheet: true,
+          ),
+        ),
+      );
+    },
   );
 }
 
@@ -204,29 +214,52 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
 
         // ==================== FOOTER ====================
         const Divider(height: 1),
-        Container(
+        Material(
           color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-          child: Row(
-            children: [
-              TextButton.icon(
-                onPressed: activeCount > 0 ? _resetAll : null,
-                icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                label: Text('Reset'),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+              child: SizedBox(
+                key: const ValueKey('source-filter-footer-row'),
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: activeCount > 0 ? _resetAll : null,
+                      icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                      label: const Text('Reset'),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: Text(tr('Batal', 'Cancel')),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton.icon(
+                          onPressed: () =>
+                              Navigator.of(context).pop(_filters.deepClone()),
+                          icon: const Icon(Icons.check_rounded, size: 18),
+                          label: Text(tr('Terapkan', 'Apply')),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-              const Spacer(),
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(tr('Batal', 'Cancel')),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                onPressed: () =>
-                    Navigator.of(context).pop(_filters.deepClone()),
-                icon: const Icon(Icons.check_rounded, size: 18),
-                label: Text(tr('Terapkan', 'Apply')),
-              ),
-            ],
+            ),
           ),
         ),
       ],

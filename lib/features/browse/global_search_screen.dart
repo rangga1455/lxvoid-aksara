@@ -527,12 +527,14 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
 
-    return DraggableScrollableSheet(
-      expand: false,
-      initialChildSize: 0.8,
-      minChildSize: 0.4,
-      maxChildSize: 0.95,
-      builder: (context, scrollController) => Column(
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.8,
+        minChildSize: 0.4,
+        maxChildSize: 0.95,
+        builder: (context, scrollController) => Column(
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 12, 4),
@@ -679,6 +681,7 @@ class _GlobalSearchFilterSheetState extends State<_GlobalSearchFilterSheet> {
             ),
           ),
         ],
+      ),
       ),
     );
   }

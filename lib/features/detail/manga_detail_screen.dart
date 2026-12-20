@@ -2272,6 +2272,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 final decodeWidth = (tileWidth * dpr).ceil().clamp(64, 360);
                 final decodeHeight = decodeWidth * 8;
                 return SliverGrid.builder(
+                  addAutomaticKeepAlives: false,
                   itemCount: pages.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
