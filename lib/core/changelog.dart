@@ -30,6 +30,26 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry(
+    version: '1.2.1',
+    date: '2026-12-20',
+    sections: {
+      'Perbaikan': [
+        'Perbaiki tambah repositori: mendukung tautan mihon:// & tachiyomi://, URL GitHub /blob/ & ?raw=true, repo.json, fallback otomatis dari index.min.json ke index.json, cek duplikat, dan tombol Tambah yang tetap terlihat saat keyboard HP terbuka.',
+        'Bar navigasi Android kini edge-to-edge transparan menyatu dengan tampilan aplikasi (tidak lagi blok hitam pekat), lengkap dengan ruang scroll bawah agar item terakhir tidak tertutup tombol.',
+        'Terjemahan bahasa Inggris dilengkapi: kategori bawaan (Reading & Favorites), subtitle sumber multi-bahasa, opsi DoH, isi dialog Yang Baru, notifikasi chapter baru di latar belakang, serta pesan unduhan dan backup.',
+        'Tambahkan pintasan "Kelola / Tambah Repo…" di dropdown repo tab Pasang Sumber dan indikator muat ulang saat repo baru ditambahkan.',
+      ],
+    },
+    sectionsEn: {
+      'Fixes': [
+        'Fixed adding repositories: supports mihon:// & tachiyomi:// links, GitHub /blob/ & ?raw=true URLs, repo.json, automatic fallback from index.min.json to index.json, duplicate checks, and keeping the Add button reachable with the mobile keyboard open.',
+        'Android system navigation bar is now translucent edge-to-edge (no solid black bar), with bottom scroll insets so the last row clears navigation buttons cleanly.',
+        'Completed English translations: built-in library categories (Reading & Favorites), multi-language source subtitle, DoH off option, What\'s new changelog, background chapter update notifications, and download/backup messages.',
+        'Added a "Manage / add repos…" shortcut to the mobile Extensions repo dropdown and a refresh progress bar while newly added repos load.',
+      ],
+    },
+  ),
+  ChangelogEntry(
     version: '1.2.0',
     date: '2026-12-20',
     sections: {

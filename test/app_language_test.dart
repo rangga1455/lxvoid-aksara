@@ -103,14 +103,21 @@ void main() {
     expect(fav.displayName, 'Favorit');
     expect(custom.displayName, 'Manhwa Favoritku');
     expect(DohProviderOption.none.label, 'Nonaktif (DNS Sistem)');
-    expect(kChangelog.first.localizedSections.keys, contains('Baru'));
+    expect(kChangelog.every((e) => e.sectionsEn != null), isTrue);
+    expect(
+      kChangelog.first.localizedSections.keys,
+      equals(kChangelog.first.sections.keys),
+    );
 
     AppLang.current = AppLanguage.en;
     expect(reading.displayName, 'Reading');
     expect(fav.displayName, 'Favorites');
     expect(custom.displayName, 'Manhwa Favoritku');
     expect(DohProviderOption.none.label, 'Off (System DNS)');
-    expect(kChangelog.first.localizedSections.keys, contains('New'));
+    expect(
+      kChangelog.first.localizedSections.keys,
+      equals(kChangelog.first.sectionsEn!.keys),
+    );
   });
 
   testWidgets('chip kategori Library tampil dalam bahasa Inggris', (tester) async {

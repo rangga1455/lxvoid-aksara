@@ -2,6 +2,14 @@
 
 Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
 
+## v1.2.1 — 2026-12-20
+
+### Perbaikan
+- Perbaiki tambah repositori: mendukung tautan `mihon://` & `tachiyomi://`, URL GitHub `/blob/` & `?raw=true`, `repo.json`, fallback otomatis dari `index.min.json` ke `index.json`, cek duplikat, dan tombol Tambah yang tetap terlihat saat keyboard HP terbuka.
+- Bar navigasi Android kini **edge-to-edge transparan** menyatu dengan tampilan aplikasi (tidak lagi blok hitam pekat), lengkap dengan ruang scroll bawah agar item terakhir tidak tertutup tombol.
+- Terjemahan bahasa Inggris dilengkapi: kategori bawaan (`Reading` & `Favorites`), subtitle sumber multi-bahasa, opsi DoH, isi dialog **Yang Baru**, notifikasi chapter baru di latar belakang, serta pesan unduhan dan backup.
+- Tambah pintasan **Kelola / Tambah Repo…** di dropdown repo tab Pasang Sumber dan indikator muat ulang saat repo baru ditambahkan.
+
 ## v1.2.0 — 2026-12-20
 
 ### Baru
