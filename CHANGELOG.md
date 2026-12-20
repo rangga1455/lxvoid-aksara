@@ -2,6 +2,18 @@
 
 Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
 
+## v1.2.2 — 2026-12-20
+
+### Performa
+- Atasi lag berat saat membuka komik 1 chapter ratusan halaman (seperti Hitomi.la): halaman yang belum tampil tidak lagi menyusut 0 px dan memicu pemuatan semua gambar sekaligus.
+- Batasi decode AVIF (`libavif`) maksimal 2 gambar bersamaan, deteksi URL AVIF melalui proxy lokal secara langsung, dan hentikan preload berlebih saat menggulir cepat atau menggeser slider halaman.
+- Resolusi URL gambar halaman di ekstensi native Android kini berjalan sesuai permintaan (*on-demand*) dengan cache LRU sehingga chapter besar terbuka jauh lebih cepat.
+- Gulir webtoon kini memperbarui indikator halaman tanpa membangun ulang seluruh daftar halaman dan menunda penulisan progres ke database agar tidak tersendat.
+
+### Perbaikan
+- Perbaiki tombol bawah (**Reset / Batal / Terapkan**) di sheet Filter Sumber dan Pemilih Bahasa agar tidak bertabrakan dengan bar navigasi 3 tombol Android, serta naik otomatis saat keyboard terbuka.
+- Tambah ruang aman bawah pada Pengaturan Sumber, sheet Pindah Sumber, sheet Filter Pencarian Global, dan lencana nomor halaman reader agar tidak tertutup bar navigasi Android.
+
 ## v1.2.1 — 2026-12-20
 
 ### Perbaikan

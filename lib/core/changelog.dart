@@ -30,6 +30,34 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry(
+    version: '1.2.2',
+    date: '2026-12-20',
+    sections: {
+      'Performa': [
+        'Atasi lag berat saat membuka komik 1 chapter ratusan halaman (seperti Hitomi.la): halaman yang belum tampil tidak lagi menyusut 0 px dan memicu pemuatan semua gambar sekaligus.',
+        'Batasi decode AVIF (libavif) maksimal 2 gambar bersamaan, deteksi URL AVIF melalui proxy lokal secara langsung, dan hentikan preload berlebih saat menggulir cepat atau menggeser slider halaman.',
+        'Resolusi URL gambar halaman di ekstensi native Android kini berjalan sesuai permintaan (on-demand) dengan cache LRU sehingga chapter besar terbuka jauh lebih cepat.',
+        'Gulir webtoon kini memperbarui indikator halaman tanpa membangun ulang seluruh daftar halaman dan menunda penulisan progres ke database agar tidak tersendat.',
+      ],
+      'Perbaikan': [
+        'Perbaiki tombol bawah (Reset / Batal / Terapkan) di sheet Filter Sumber dan Pemilih Bahasa agar tidak bertabrakan dengan bar navigasi 3 tombol Android, serta naik otomatis saat keyboard terbuka.',
+        'Tambahkan ruang aman bawah pada Pengaturan Sumber, sheet Pindah Sumber, sheet Filter Pencarian Global, dan lencana nomor halaman reader agar tidak tertutup bar navigasi Android.',
+      ],
+    },
+    sectionsEn: {
+      'Performance': [
+        'Fixed severe lag on single-chapter galleries with hundreds of pages (such as Hitomi.la): unloaded pages keep a stable placeholder height instead of collapsing to 0 px and mounting every page at once.',
+        'Capped concurrent native AVIF (libavif) decodes to 2, detected proxied AVIF URLs directly without doomed decode attempts, and deduplicated/throttled preloading during fast scrolling and slider scrubbing.',
+        'Native Android extensions now resolve lazy page image URLs on demand with an LRU cache so large chapters open immediately.',
+        'Webtoon scrolling updates the page indicator without rebuilding the entire list and debounces database progress writes for smoother scrolling.',
+      ],
+      'Fixes': [
+        'Fixed bottom footer buttons (Reset / Cancel / Apply) in Source Filter and Language Picker sheets colliding with Android\'s 3-button navigation bar, and added keyboard inset padding.',
+        'Added bottom safe-area and keyboard insets to Source Settings, Migrate Search, Global Search Filters, and the floating reader page indicator.',
+      ],
+    },
+  ),
+  ChangelogEntry(
     version: '1.2.1',
     date: '2026-12-20',
     sections: {
