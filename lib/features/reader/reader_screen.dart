@@ -6,10 +6,15 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/utils/chapter_ordering.dart';
+import '../../core/utils/security_guard.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/universal_image.dart';
 import '../../extensions/engines/local_source.dart';
+import '../../extensions/engines/native_mihon_source.dart';
+import '../../extensions/manga_source.dart';
 import '../../models/app_settings.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
@@ -17,6 +22,7 @@ import '../../models/manga.dart';
 import '../../models/page_item.dart';
 import '../../providers/app_providers.dart';
 import '../../services/reader_platform_service.dart';
+import '../../services/webview_platform_service.dart';
 import 'reader_paging.dart';
 import '../../core/l10n/app_language.dart';
 
@@ -101,15 +107,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   @override
   void initState() {
     super.initState();
-    _orderedChapters = List<Chapter>.from(widget.chapters);
-    _orderedChapters.sort((a, b) {
-      if (a.chapterNumber >= 0 &&
-          b.chapterNumber >= 0 &&
-          a.chapterNumber != b.chapterNumber) {
-        return a.chapterNumber.compareTo(b.chapterNumber);
-      }
-      return b.sourceOrder.compareTo(a.sourceOrder);
-    });
+    _orderedChapters = ChapterOrdering.sortAscending(
+      widget.chapters,
+      mangaTitle: widget.manga.title,
+    );
 
     _chapterIdx = _orderedChapters.indexWhere(
       (c) => c.id == widget.initialChapter.id,
@@ -329,7 +330,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
   }
 
-  Future<void> _loadChapter(Chapter chapter, {int startPage = 0}) async {
+  Future<void> _loadChapter(
+    Chapter chapter, {
+    int startPage = 0,
+    bool forceRefresh = false,
+  }) async {
     _webtoonScrollTimer?.cancel();
     _flushPendingProgress();
     _stopAutoScroll();
@@ -356,7 +361,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         if (source == null) {
           throw Exception(tr('Extension untuk komik ini sedang tidak aktif.', 'The extension for this comic is disabled.'));
         }
-        loaded = await source.fetchChapterPages(chapter);
+        loaded = source is NativeMihonSource
+            ? await source.fetchChapterPagesWithOptions(
+                chapter,
+                forceRefresh: forceRefresh,
+              )
+            : await source.fetchChapterPages(chapter);
       }
 
       if (!mounted) return;
@@ -386,6 +396,55 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         _loading = false;
         _error = e.toString();
       });
+    }
+  }
+
+  Future<String> _resolveChapterWebUrl(MangaSource? source) async {
+    if (source is NativeMihonSource) {
+      final chUrl = await source.resolveChapterWebUrl(_currentChapter);
+      if (SecurityGuard.safeLaunchableHttpUri(chUrl) != null) return chUrl;
+      final mangaUrl = await source.resolveMangaWebUrl(widget.manga);
+      if (SecurityGuard.safeLaunchableHttpUri(mangaUrl) != null) return mangaUrl;
+    }
+    final rawCh = _currentChapter.url.trim();
+    if (SecurityGuard.safeLaunchableHttpUri(rawCh) != null) return rawCh;
+    if (source != null && source.baseUrl.trim().isNotEmpty) {
+      final base = source.baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+      if (rawCh.isNotEmpty) {
+        final joined = rawCh.startsWith('/') ? '$base$rawCh' : '$base/$rawCh';
+        if (SecurityGuard.safeLaunchableHttpUri(joined) != null) return joined;
+      }
+      if (SecurityGuard.safeLaunchableHttpUri(source.baseUrl) != null) {
+        return source.baseUrl;
+      }
+    }
+    return '';
+  }
+
+  Future<void> _openChapterInWebView() async {
+    final source = ref.read(sourceRegistryProvider).getById(widget.manga.sourceId);
+    final url = await _resolveChapterWebUrl(source);
+    if (url.isEmpty) return;
+    final ua = ref.read(settingsProvider).value?.customUserAgent ?? '';
+    final opened = await WebViewPlatformService.openWebView(
+      url: url,
+      title: '${widget.manga.title} • ${_currentChapter.name}',
+      userAgent: ua,
+    );
+    if (opened && mounted) {
+      if (source is NativeMihonSource) {
+        await source.clearHttpCache();
+      }
+      await _loadChapter(
+        _currentChapter,
+        startPage: _currentPage,
+        forceRefresh: true,
+      );
+    } else if (!opened) {
+      final uri = SecurityGuard.safeLaunchableHttpUri(url);
+      if (uri != null) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
     }
   }
 
@@ -960,6 +1019,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Widget _buildReaderContent(AppSettings settings, bool isLightBg) {
+    final source = ref.watch(sourceRegistryProvider).getById(widget.manga.sourceId);
+    final canOpenWebView = source != null && !source.isLocal;
+
     if (_loading) {
       return LoadingStateView(
         message: tr('Memuat ${_currentChapter.name}...', 'Loading ${_currentChapter.name}...'),
@@ -970,17 +1032,82 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     if (_error != null) {
       return ErrorStateView(
         error: _error!,
-        onRetry: () => _loadChapter(_currentChapter, startPage: _currentPage),
+        onRetry: () => _loadChapter(
+          _currentChapter,
+          startPage: _currentPage,
+          forceRefresh: true,
+        ),
+        onOpenWebView: canOpenWebView ? _openChapterInWebView : null,
         foregroundColor: isLightBg ? Colors.black87 : Colors.white,
         mutedColor: isLightBg ? Colors.black54 : Colors.white70,
       );
     }
 
     if (_pages.isEmpty) {
+      final fg = isLightBg ? Colors.black87 : Colors.white;
+      final muted = isLightBg ? Colors.black54 : Colors.white70;
       return Center(
-        child: Text(
-          tr('Chapter ini tidak memiliki halaman gambar.', 'This chapter has no image pages.'),
-          style: TextStyle(color: isLightBg ? Colors.black87 : Colors.white),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 380),
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.image_not_supported_outlined,
+                  size: 46,
+                  color: muted,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  tr('Chapter ini belum memuat halaman gambar.', 'This chapter has no image pages.'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: fg,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  tr(
+                    'Chapter baru mungkin belum selesai diproses di situs sumber, atau perlu login/verifikasi lewat WebView.',
+                    'A new chapter may still be processing on the source site, or it may require login or verification in WebView.',
+                  ),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: muted, fontSize: 13),
+                ),
+                const SizedBox(height: 16),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  alignment: WrapAlignment.center,
+                  children: [
+                    FilledButton.icon(
+                      onPressed: () => _loadChapter(
+                        _currentChapter,
+                        startPage: _currentPage,
+                        forceRefresh: true,
+                      ),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: Text(tr('Coba Lagi', 'Retry')),
+                    ),
+                    if (canOpenWebView)
+                      OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: fg,
+                          side: BorderSide(color: fg.withValues(alpha: 0.45)),
+                        ),
+                        onPressed: _openChapterInWebView,
+                        icon: const Icon(Icons.public_rounded, size: 18),
+                        label: Text(tr('Buka di WebView', 'Open in WebView')),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         ),
       );
     }

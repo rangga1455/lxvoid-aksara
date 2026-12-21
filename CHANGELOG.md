@@ -2,6 +2,14 @@
 
 Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
 
+## v1.3.2 — 2026-12-21
+
+### Perbaikan
+- Perbaiki **urutan daftar chapter** yang sebelumnya terbalik di beberapa sumber: Chapter 1 kini tampil konsisten dari atas (tombol urut tetap bisa dibalik kapan saja), didukung pengenalan nomor chapter akurat untuk angka di judul komik, angka desimal, prolog, dan format CJK.
+- Perbaiki **chapter baru** dan seri tertentu yang gagal dibuka, tidak muncul, atau menampilkan halaman kosong akibat cache HTTP basi, pengalihan halaman login, atau pemanggilan pembaruan serentak di mesin ekstensi Android.
+- **Sesi WebView internal** kini menyimpan cookie secara permanen lintas sesi (mencakup HTTP/HTTPS dan subdomain `www`) serta otomatis melewati cache lama saat kembali ke aplikasi.
+- Tambah pesan informatif beserta tombol **Buka di WebView** dan **Coba Lagi** di halaman Detail maupun Reader ketika sumber memerlukan login/verifikasi atau chapter belum memuat gambar, serta perkuat proxy gambar terhadap URL berspasi, respons HTML non-gambar, dan percobaan ulang header `Referer`.
+
 ## v1.3.1 — 2026-12-21
 
 ### Perbaikan

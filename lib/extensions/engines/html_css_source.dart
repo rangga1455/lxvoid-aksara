@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import '../../core/utils/chapter_ordering.dart';
 import '../../core/utils/manga_metadata_parser.dart';
 import '../../core/utils/security_guard.dart';
 import '../../models/chapter.dart';
@@ -241,15 +242,11 @@ class HtmlCssSource extends MangaSource {
 
     final elements = doc.querySelectorAll(itemSel);
     final list = <Chapter>[];
-    final numRegex = RegExp(r'(\d+(?:\.\d+)?)');
 
     for (final el in elements) {
       final chUrl = _resolveUrl(_extractAttr(el, urlSel, [urlAttr]));
       if (chUrl.isEmpty) continue;
       final chName = _extractText(el, nameSel);
-      final match = numRegex.firstMatch(chName);
-      final double chNum =
-          match != null ? (double.tryParse(match.group(1)!) ?? -1.0) : -1.0;
 
       list.add(
         Chapter(
@@ -257,12 +254,16 @@ class HtmlCssSource extends MangaSource {
           mangaId: manga.id,
           url: chUrl,
           name: chName.isNotEmpty ? chName : 'Chapter',
-          chapterNumber: chNum,
+          chapterNumber: -1.0,
         ),
       );
     }
 
-    return reverse ? list.reversed.toList() : list;
+    final ordered = reverse ? list.reversed.toList() : list;
+    return ChapterOrdering.normalizeFetchedChapters(
+      ordered,
+      mangaTitle: manga.title,
+    );
   }
 
   @override

@@ -11,7 +11,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import okhttp3.Cache
 import okhttp3.OkHttpClient
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+
+data class HostAuthSignal(
+    val type: String,
+    val redirectUrl: String,
+    val recordedAtMs: Long,
+)
 
 class NetworkHelper(private val context: Context) {
     companion object {
@@ -26,6 +33,9 @@ class NetworkHelper(private val context: Context) {
     private val userAgent = MutableStateFlow(DEFAULT_MOBILE_USER_AGENT)
     val userAgentFlow: StateFlow<String> = userAgent.asStateFlow()
 
+    private val bypassCacheUntilByHost = ConcurrentHashMap<String, Long>()
+    private val authSignalsByHost = ConcurrentHashMap<String, HostAuthSignal>()
+
     fun defaultUserAgentProvider(): String = userAgent.value
 
     fun updateUserAgent(customUa: String?) {
@@ -35,6 +45,65 @@ class NetworkHelper(private val context: Context) {
 
     fun updateDohProvider(providerCode: String) {
         dohDns.setProvider(providerCode)
+    }
+
+    fun markHostBypassCache(host: String, durationMs: Long = 15_000L) {
+        val normalized = host.trim().lowercase()
+        if (normalized.isEmpty()) return
+        val until = System.currentTimeMillis() + durationMs.coerceAtLeast(1_000L)
+        bypassCacheUntilByHost[normalized] = until
+        val apex = normalized.removePrefix("www.")
+        if (apex != normalized) {
+            bypassCacheUntilByHost[apex] = until
+        }
+    }
+
+    fun shouldBypassCache(host: String): Boolean {
+        val normalized = host.trim().lowercase()
+        val now = System.currentTimeMillis()
+        val direct = bypassCacheUntilByHost[normalized]
+        if (direct != null && direct > now) return true
+        val apex = normalized.removePrefix("www.")
+        val apexUntil = bypassCacheUntilByHost[apex]
+        return apexUntil != null && apexUntil > now
+    }
+
+    fun recordAuthSignal(host: String, type: String, redirectUrl: String) {
+        val normalized = host.trim().lowercase()
+        if (normalized.isEmpty()) return
+        val signal = HostAuthSignal(
+            type = type,
+            redirectUrl = redirectUrl,
+            recordedAtMs = System.currentTimeMillis(),
+        )
+        authSignalsByHost[normalized] = signal
+        val apex = normalized.removePrefix("www.")
+        if (apex != normalized) {
+            authSignalsByHost[apex] = signal
+        }
+    }
+
+    fun consumeRecentAuthSignal(host: String, maxAgeMs: Long = 20_000L): HostAuthSignal? {
+        val normalized = host.trim().lowercase()
+        if (normalized.isEmpty()) return null
+        val now = System.currentTimeMillis()
+        val direct = authSignalsByHost.remove(normalized)
+        val apex = normalized.removePrefix("www.")
+        val fallback = if (apex != normalized) authSignalsByHost.remove(apex) else null
+        val chosen = direct ?: fallback ?: return null
+        return if ((now - chosen.recordedAtMs) <= maxAgeMs) chosen else null
+    }
+
+    fun clearAuthSignal(host: String) {
+        val normalized = host.trim().lowercase()
+        if (normalized.isEmpty()) return
+        authSignalsByHost.remove(normalized)
+        val apex = normalized.removePrefix("www.")
+        if (apex != normalized) authSignalsByHost.remove(apex)
+    }
+
+    fun clearHttpCache() {
+        runCatching { client.cache?.evictAll() }
     }
 
     private val baseClientBuilder: OkHttpClient.Builder
@@ -49,7 +118,7 @@ class NetworkHelper(private val context: Context) {
                 .callTimeout(2, TimeUnit.MINUTES)
                 .addInterceptor(UncaughtExceptionInterceptor())
                 .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
-                .addInterceptor(CloudflareInterceptor())
+                .addInterceptor(CloudflareInterceptor(this))
         }
 
     val client: OkHttpClient by lazy {

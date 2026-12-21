@@ -193,13 +193,19 @@ object NativeImageProxyServer {
     }
 
     private fun resolveAbsoluteUrl(source: HttpSource, raw: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return ""
-        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
-        if (trimmed.startsWith("//")) return "https:$trimmed"
+        val cleaned = raw
+            .trim()
+            .replace("\\", "")
+            .replace("\r", "")
+            .replace("\n", "")
+            .replace("\t", "")
+            .replace(" ", "%20")
+        if (cleaned.isEmpty()) return ""
+        if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) return cleaned
+        if (cleaned.startsWith("//")) return "https:$cleaned"
         val base = source.baseUrl.trimEnd('/')
-        if (base.isEmpty()) return trimmed
-        return if (trimmed.startsWith("/")) "$base$trimmed" else "$base/$trimmed"
+        if (base.isEmpty()) return cleaned
+        return if (cleaned.startsWith("/")) "$base$cleaned" else "$base/$cleaned"
     }
 
     private fun streamOkHttpResponse(
@@ -209,18 +215,65 @@ object NativeImageProxyServer {
         route: String,
         headOnly: Boolean,
     ): Int {
-        val response = try {
-            source.client.newCall(request).execute()
-        } catch (firstErr: java.io.IOException) {
-            // Retry once on transient HTTP/2 stream resets (common on CDNs like Hitomi).
-            Log.d(TAG, "Retrying $route after transient IO error: ${firstErr.message}")
-            source.client.newCall(request).execute()
+        fun executeWithIoRetry(req: okhttp3.Request): okhttp3.Response {
+            return try {
+                source.client.newCall(req).execute()
+            } catch (firstErr: java.io.IOException) {
+                // Retry once on transient HTTP/2 stream resets (common on image CDNs).
+                Log.d(TAG, "Retrying $route after transient IO error: ${firstErr.message}")
+                source.client.newCall(req).execute()
+            }
+        }
+
+        var response = executeWithIoRetry(request)
+        // If an external image CDN rejects a cross-origin Referer (403) or redirects to
+        // an HTML error/hotlink page, retry once with toggled Referer before failing.
+        val firstCt = response.header("Content-Type").orEmpty().lowercase()
+        val looksHtml = response.code in 200..299 &&
+            (firstCt.startsWith("text/html") || firstCt.startsWith("application/xhtml"))
+        if (route == "page" && (response.code == 403 || looksHtml)) {
+            val origReferer = request.header("Referer")
+            val altReq = if (!origReferer.isNullOrBlank()) {
+                request.newBuilder().removeHeader("Referer").build()
+            } else {
+                val base = source.baseUrl.trimEnd('/')
+                if (base.isNotEmpty()) {
+                    request.newBuilder().header("Referer", "$base/").build()
+                } else {
+                    null
+                }
+            }
+            if (altReq != null) {
+                val retryResp = runCatching { executeWithIoRetry(altReq) }.getOrNull()
+                if (retryResp != null) {
+                    val retryCt = retryResp.header("Content-Type").orEmpty().lowercase()
+                    val retryHtml = retryResp.code in 200..299 &&
+                        (retryCt.startsWith("text/html") || retryCt.startsWith("application/xhtml"))
+                    if (retryResp.isSuccessful && !retryHtml) {
+                        response.close()
+                        response = retryResp
+                    } else {
+                        retryResp.close()
+                    }
+                }
+            }
         }
 
         return response.use { resp ->
             val code = resp.code
-            val reason = resp.message.ifBlank { if (code == 200) "OK" else "Error" }
             val contentType = resp.header("Content-Type") ?: "application/octet-stream"
+            val lowerCt = contentType.lowercase()
+            // Never stream an HTML login/Cloudflare page as HTTP 200 image bytes,
+            // otherwise Flutter's image cache will persist corrupt HTML for hours.
+            if (code in 200..299 &&
+                (lowerCt.startsWith("text/html") || lowerCt.startsWith("application/xhtml"))
+            ) {
+                Log.w(TAG, "Upstream $route returned HTML ($contentType) instead of image for ${request.url}")
+                writeSimpleError(output, 502, "Upstream returned HTML instead of image")
+                return 502
+            }
+
+            val reason = resp.message.ifBlank { if (code == 200) "OK" else "Error" }
             val body = resp.body
             val contentLength = body.contentLength()
             if (code >= 400) {
@@ -233,7 +286,11 @@ object NativeImageProxyServer {
             if (contentLength >= 0L) {
                 headerSb.append("Content-Length: ").append(contentLength).append("\r\n")
             }
-            headerSb.append("Cache-Control: private, max-age=3600\r\n")
+            if (code in 200..299) {
+                headerSb.append("Cache-Control: private, max-age=3600\r\n")
+            } else {
+                headerSb.append("Cache-Control: no-store\r\n")
+            }
             headerSb.append("Connection: close\r\n\r\n")
             output.write(headerSb.toString().toByteArray(Charsets.ISO_8859_1))
 

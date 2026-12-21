@@ -1,3 +1,4 @@
+import '../../core/utils/chapter_ordering.dart';
 import '../../core/utils/manga_metadata_parser.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
@@ -120,22 +121,36 @@ class NativeMihonSource extends MangaSource {
   }
 
   @override
-  Future<Manga> fetchMangaDetails(Manga manga) async {
+  Future<Manga> fetchMangaDetails(Manga manga) =>
+      fetchMangaDetailsWithOptions(manga);
+
+  Future<Manga> fetchMangaDetailsWithOptions(
+    Manga manga, {
+    bool forceRefresh = false,
+  }) async {
     final raw = await _bridge.fetchMangaDetails(
       nativeSourceId,
       mangaUrl: manga.url,
       title: manga.title,
       thumbnailUrl: manga.thumbnailUrl,
+      forceRefresh: forceRefresh,
     );
     return _mergeMangaDetails(manga, raw);
   }
 
   @override
-  Future<List<Chapter>> fetchChapters(Manga manga) async {
+  Future<List<Chapter>> fetchChapters(Manga manga) =>
+      fetchChaptersWithOptions(manga);
+
+  Future<List<Chapter>> fetchChaptersWithOptions(
+    Manga manga, {
+    bool forceRefresh = false,
+  }) async {
     final rawList = await _bridge.fetchChapters(
       nativeSourceId,
       mangaUrl: manga.url,
       title: manga.title,
+      forceRefresh: forceRefresh,
     );
 
     final chapters = <Chapter>[];
@@ -156,7 +171,7 @@ class NativeMihonSource extends MangaSource {
           mangaId: manga.id,
           url: chUrl,
           name: chName.isNotEmpty ? chName : 'Chapter ${i + 1}',
-          chapterNumber: rawNum >= 0 ? rawNum : (rawList.length - i).toDouble(),
+          chapterNumber: rawNum >= 0 ? rawNum : -1.0,
           scanlator: MangaMetadataParser.repairMojibake(
             (m['scanlator'] ?? '').toString(),
           ),
@@ -165,15 +180,25 @@ class NativeMihonSource extends MangaSource {
         ),
       );
     }
-    return chapters;
+    return ChapterOrdering.normalizeFetchedChapters(
+      chapters,
+      mangaTitle: manga.title,
+    );
   }
 
   @override
-  Future<List<PageItem>> fetchChapterPages(Chapter chapter) async {
+  Future<List<PageItem>> fetchChapterPages(Chapter chapter) =>
+      fetchChapterPagesWithOptions(chapter);
+
+  Future<List<PageItem>> fetchChapterPagesWithOptions(
+    Chapter chapter, {
+    bool forceRefresh = false,
+  }) async {
     final rawPages = await _bridge.fetchChapterPages(
       nativeSourceId,
       chapterUrl: chapter.url,
       chapterName: chapter.name,
+      forceRefresh: forceRefresh,
     );
 
     final pages = <PageItem>[];
@@ -190,6 +215,40 @@ class NativeMihonSource extends MangaSource {
       );
     }
     return pages;
+  }
+
+  Future<String> resolveMangaWebUrl(Manga manga) async {
+    final native = await _bridge.getMangaWebUrl(
+      nativeSourceId,
+      mangaUrl: manga.url,
+      title: manga.title,
+    );
+    if (native.isNotEmpty) return native;
+    return _joinBaseUrl(manga.url);
+  }
+
+  Future<String> resolveChapterWebUrl(Chapter chapter) async {
+    final native = await _bridge.getChapterWebUrl(
+      nativeSourceId,
+      chapterUrl: chapter.url,
+      chapterName: chapter.name,
+    );
+    if (native.isNotEmpty) return native;
+    return _joinBaseUrl(chapter.url);
+  }
+
+  Future<void> clearHttpCache() =>
+      _bridge.clearHttpCache(sourceId: nativeSourceId);
+
+  String _joinBaseUrl(String pathOrUrl) {
+    final trimmed = pathOrUrl.trim();
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final base = baseUrl.trim().replaceFirst(RegExp(r'/+$'), '');
+    if (base.isEmpty) return '';
+    if (trimmed.isEmpty) return '$base/';
+    return trimmed.startsWith('/') ? '$base$trimmed' : '$base/$trimmed';
   }
 
   PagedMangaResult _parsePagedResult(Map<String, dynamic> data) {

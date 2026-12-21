@@ -34,6 +34,36 @@ class FriendlyError {
     final raw = error.toString().trim();
     final lower = raw.toLowerCase();
 
+    // 0. Login / Authentication required on source site
+    if (lower.contains('login_required') ||
+        lower.contains('mewajibkan login') ||
+        lower.contains('mengalihkan ke halaman login') ||
+        lower.contains('login terlebih dahulu')) {
+      return FriendlyErrorInfo(
+        title: tr('Perlu login di situs sumber', 'Login required on source site'),
+        message: tr(
+          'Situs sumber mewajibkan login untuk membuka komik atau chapter ini. Masuk lewat WebView lalu muat ulang.',
+          'The source site requires logging in to view this comic or chapter. Sign in via WebView and reload.',
+        ),
+        technicalDetail: raw,
+        icon: Icons.lock_person_outlined,
+        isCloudflareOrBlocked: true,
+      );
+    }
+
+    if (lower.contains('cloudflare_challenge')) {
+      return FriendlyErrorInfo(
+        title: tr('Terhalang Cloudflare', 'Blocked by Cloudflare'),
+        message: tr(
+          'Situs sumber memerlukan verifikasi Cloudflare. Buka di WebView untuk verifikasi lalu coba lagi.',
+          'The source site requires Cloudflare verification. Open in WebView to verify, then try again.',
+        ),
+        technicalDetail: raw,
+        icon: Icons.shield_outlined,
+        isCloudflareOrBlocked: true,
+      );
+    }
+
     // 1. Source / Extension inactive or missing
     if (lower.contains('extension untuk komik ini sedang tidak aktif') ||
         lower.contains('source tidak tersedia') ||

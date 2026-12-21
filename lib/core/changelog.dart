@@ -30,6 +30,26 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry(
+    version: '1.3.2',
+    date: '2026-12-21',
+    sections: {
+      'Perbaikan': [
+        'Perbaiki urutan daftar chapter yang sebelumnya terbalik di beberapa sumber: Chapter 1 kini tampil konsisten dari atas (tombol urut tetap tersedia) dengan pengenalan nomor chapter yang lebih akurat untuk angka di judul, desimal, prolog, maupun format CJK.',
+        'Perbaiki chapter baru dan seri tertentu yang gagal dibuka, tidak muncul, atau berhenti di halaman kosong akibat cache HTTP basi, pengalihan halaman login, maupun pemanggilan pembaruan serentak pada mesin ekstensi Android.',
+        'Sesi cookie WebView internal kini tersimpan permanen lintas sesi (termasuk HTTP/HTTPS dan subdomain www) serta otomatis menyegarkan cache saat kembali ke aplikasi.',
+        'Tambahkan pesan yang jelas beserta tombol Buka di WebView dan Coba Lagi pada halaman Detail dan Reader saat sumber membutuhkan login/verifikasi atau halaman belum tersedia, serta perkuat proxy gambar terhadap URL berspasi, respons HTML non-gambar, dan kecocokan header Referer.',
+      ],
+    },
+    sectionsEn: {
+      'Fixes': [
+        'Fixed reversed chapter ordering across sources: Chapter 1 now consistently starts at the top by default (sort toggle preserved) with accurate chapter number parsing for title numbers, decimals, prologues, and CJK formats.',
+        'Fixed newly released chapters and gated series failing to load, disappearing, or showing empty pages due to stale HTTP caches, login redirects, or concurrent update requests in the Android extension engine.',
+        'Built-in WebView cookies now persist across restarts (including HTTP/HTTPS and www/apex hosts) and automatically bypass stale caches upon returning to the app.',
+        'Added clear guidance with Open in WebView and Retry actions on Detail and Reader screens when a source requires sign-in/verification or returns no pages, plus image proxy hardening for unencoded spaces, HTML responses, and Referer retries.',
+      ],
+    },
+  ),
+  ChangelogEntry(
     version: '1.3.1',
     date: '2026-12-21',
     sections: {

@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../core/utils/chapter_ordering.dart';
 import '../../core/utils/security_guard.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
@@ -211,7 +212,10 @@ class JsonApiSource extends MangaSource {
         ),
       );
     }
-    return chapters;
+    return ChapterOrdering.normalizeFetchedChapters(
+      chapters,
+      mangaTitle: manga.title,
+    );
   }
 
   @override

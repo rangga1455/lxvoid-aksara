@@ -1,3 +1,4 @@
+import '../../core/utils/chapter_ordering.dart';
 import '../../core/utils/manga_metadata_parser.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
@@ -446,7 +447,14 @@ class SuwayomiSource extends MangaSource {
     final m = (payload['manga'] as Map?)?.cast<String, dynamic>();
     final rawChapters = (payload['chapters'] as List?) ?? const [];
 
-    _cachedChapters[suwayomiId] = _parseChapters(manga.id, rawChapters);
+    final resolvedTitle = (m?['title']?.toString().trim().isNotEmpty ?? false)
+        ? MangaMetadataParser.repairMojibake(m!['title'].toString().trim())
+        : MangaMetadataParser.repairMojibake(manga.title);
+    _cachedChapters[suwayomiId] = _parseChapters(
+      manga.id,
+      rawChapters,
+      mangaTitle: resolvedTitle,
+    );
 
     if (m == null) return manga;
     final genres = (m['genre'] as List?)
@@ -513,10 +521,14 @@ class SuwayomiSource extends MangaSource {
 
     final rawChapters =
         (data['fetchMangaAndChapters']?['chapters'] as List?) ?? const [];
-    return _parseChapters(manga.id, rawChapters);
+    return _parseChapters(manga.id, rawChapters, mangaTitle: manga.title);
   }
 
-  List<Chapter> _parseChapters(String mangaId, List<dynamic> rawChapters) {
+  List<Chapter> _parseChapters(
+    String mangaId,
+    List<dynamic> rawChapters, {
+    required String mangaTitle,
+  }) {
     final list = <Chapter>[];
     for (final raw in rawChapters) {
       if (raw is! Map) continue;
@@ -546,7 +558,10 @@ class SuwayomiSource extends MangaSource {
         ),
       );
     }
-    return list;
+    return ChapterOrdering.normalizeFetchedChapters(
+      list,
+      mangaTitle: mangaTitle,
+    );
   }
 
   @override

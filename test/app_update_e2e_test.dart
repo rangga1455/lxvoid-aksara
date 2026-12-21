@@ -31,7 +31,7 @@ void main() {
             await req.response.close();
             return;
           }
-          final tag = mode == 'same' ? 'v1.3.1' : 'v1.4.0';
+          final tag = mode == 'same' ? 'v1.3.2' : 'v1.4.0';
           final base = 'http://127.0.0.1:${server.port}';
           req.response.statusCode = 200;
           req.response.headers.contentType = ContentType.json;
@@ -97,14 +97,14 @@ void main() {
       mode = '404';
       final res = await buildService().checkForUpdate();
       expect(res.status, AppUpdateCheckStatus.noPublicReleaseYet);
-      expect(res.currentVersion, '1.3.1');
+      expect(res.currentVersion, '1.3.2');
     });
 
     test('reports upToDate when latest release matches current version', () async {
       mode = 'same';
       final res = await buildService().checkForUpdate();
       expect(res.status, AppUpdateCheckStatus.upToDate);
-      expect(res.release?.version, '1.3.1');
+      expect(res.release?.version, '1.3.2');
     });
 
     test('detects v1.4.0 update, downloads APK with progress, and cleans stale APKs', () async {

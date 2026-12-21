@@ -6,6 +6,7 @@ import 'package:flutter_js_runtime/flutter_js.dart';
 import 'package:html/dom.dart' as dom;
 import 'package:html/parser.dart' as html_parser;
 
+import '../../core/utils/chapter_ordering.dart';
 import '../../core/utils/manga_metadata_parser.dart';
 import '../../core/utils/security_guard.dart';
 import '../../models/chapter.dart';
@@ -567,7 +568,11 @@ $_scriptSource
     // Cache chapters returned alongside details so fetchChapters avoids a 2nd request
     final rawChapters = raw['chapters'];
     if (rawChapters is List) {
-      _cachedChaptersByUrl[manga.url] = _parseChapters(manga.id, rawChapters);
+      _cachedChaptersByUrl[manga.url] = _parseChapters(
+        manga.id,
+        rawChapters,
+        mangaTitle: title.isNotEmpty ? title : manga.title,
+      );
     }
 
     return manga.copyWith(
@@ -590,11 +595,14 @@ $_scriptSource
     if (raw is! Map) return const [];
     final rawChapters = raw['chapters'];
     if (rawChapters is! List) return const [];
-    return _parseChapters(manga.id, rawChapters);
+    return _parseChapters(manga.id, rawChapters, mangaTitle: manga.title);
   }
 
-  List<Chapter> _parseChapters(String mangaId, List<dynamic> rawChapters) {
-    final numRegex = RegExp(r'(\d+(?:\.\d+)?)');
+  List<Chapter> _parseChapters(
+    String mangaId,
+    List<dynamic> rawChapters, {
+    required String mangaTitle,
+  }) {
     final result = <Chapter>[];
 
     for (final entry in rawChapters) {
@@ -605,9 +613,6 @@ $_scriptSource
       final scanlator = (entry['scanlator'] ?? '').toString().trim();
       final dateRaw = entry['dateUpload'];
       final uploadedAt = int.tryParse(dateRaw?.toString() ?? '') ?? 0;
-      final match = numRegex.firstMatch(chName);
-      final double chNum =
-          match != null ? (double.tryParse(match.group(1)!) ?? -1.0) : -1.0;
 
       result.add(
         Chapter(
@@ -615,13 +620,16 @@ $_scriptSource
           mangaId: mangaId,
           url: chUrl,
           name: chName,
-          chapterNumber: chNum,
+          chapterNumber: -1.0,
           scanlator: scanlator,
           uploadedAt: uploadedAt,
         ),
       );
     }
-    return result;
+    return ChapterOrdering.normalizeFetchedChapters(
+      result,
+      mangaTitle: mangaTitle,
+    );
   }
 
   @override

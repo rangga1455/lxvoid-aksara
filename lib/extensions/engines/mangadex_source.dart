@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../core/utils/chapter_ordering.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
 import '../../models/extension_models.dart';
@@ -538,7 +539,10 @@ class MangaDexSource extends MangaSource {
       hasMore = dataList.isNotEmpty && offset < total;
     }
 
-    return allChapters;
+    return ChapterOrdering.normalizeFetchedChapters(
+      allChapters,
+      mangaTitle: manga.title,
+    );
   }
 
   @override

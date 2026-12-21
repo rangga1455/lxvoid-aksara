@@ -1,10 +1,12 @@
 package com.lxvoid.aksara.mihon
 
 import android.app.Application
+import android.content.Context
 import android.util.Log
 import android.util.LruCache
 import com.lxvoid.aksara.CrashLogStore
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.Source
 import eu.kanade.tachiyomi.source.model.Filter
@@ -24,11 +26,17 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import okhttp3.CacheControl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.io.File
@@ -48,7 +56,28 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
         private const val TAG = "NativeMihonBridge"
         private const val WP_TAXONOMY_TTL_MS = 30L * 60L * 1000L
         private const val WP_MAX_PAGES_PER_TAXONOMY = 4
+        private const val PREFETCH_CHAPTERS_TTL_MS = 25_000L
+        private const val MEMO_PREFS_NAME = "mihon_memo_cache"
+        private const val MEMO_MANGA_KEY = "manga_memos"
+        private const val MEMO_CHAPTER_KEY = "chapter_memos"
+        private const val MAX_PERSISTED_MANGA_MEMOS = 256
+        private const val MAX_PERSISTED_CHAPTER_MEMOS = 512
+
+        // Shared across foreground & background WorkManager engines so SManga/SChapter
+        // memos and per-manga update locks stay consistent process-wide.
+        private val mangaMemoCache = LruCache<String, JsonObject>(512)
+        private val chapterMemoCache = LruCache<String, JsonObject>(1024)
+        private val mangaUpdateLocks = ConcurrentHashMap<String, Mutex>()
+        private val memoDiskLock = Any()
+        @Volatile
+        private var memoLoadedFromDisk = false
+        private val memoJson = Json { ignoreUnknownKeys = true; isLenient = true }
     }
+
+    private data class PrefetchedChapters(
+        val fetchedAtMs: Long,
+        val chapters: List<SChapter>,
+    )
 
     private data class WpTerm(
         val id: Int,
@@ -107,8 +136,7 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val mangaMemoCache = LruCache<String, JsonObject>(512)
-    private val chapterMemoCache = LruCache<String, JsonObject>(1024)
+    private val prefetchedChaptersCache = ConcurrentHashMap<String, PrefetchedChapters>()
     private val wpTaxonomyCache = ConcurrentHashMap<String, WpTaxonomyCache>()
     private val wpFilterPlans = ConcurrentHashMap<String, WpFilterPlan>()
     private val wpEnrichableCache = ConcurrentHashMap<String, Boolean>()
@@ -116,6 +144,7 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
     init {
         NativeMihonLoader.ensureInitialized(application)
         scope.launch {
+            runCatching { loadPersistedMemosIfNeeded() }
             runCatching { NativeImageProxyServer.ensureStarted() }
         }
     }
@@ -219,11 +248,19 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
                     "fetchMangaDetails" -> {
                         val source = requireSource(call)
                         val mUrl = call.argument<String>("mangaUrl") ?: ""
+                        val forceRefresh = call.argument<Boolean>("forceRefresh") == true
+                        val host = sourceHost(source)
+                        if (forceRefresh && host.isNotEmpty()) {
+                            NativeMihonLoader.networkHelper.markHostBypassCache(host, 12_000L)
+                        }
+                        if (host.isNotEmpty()) {
+                            NativeMihonLoader.networkHelper.clearAuthSignal(host)
+                        }
                         val smanga = SManga.create().apply {
                             url = mUrl
                             title = call.argument<String>("title") ?: ""
                             thumbnail_url = call.argument<String>("thumbnailUrl")
-                            mangaMemoCache.get("${source.id}::$mUrl")?.let { memo = it }
+                            getMangaMemo("${source.id}::$mUrl")?.let { memo = it }
                         }
                         val isWp = source is HttpSource && isKnownOrCandidateWpSource(source)
                         val extraWpGenresDeferred = if (isWp && source is HttpSource) {
@@ -235,13 +272,26 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
                         } else {
                             null
                         }
-                        val update = source.getMangaUpdate(
-                            manga = smanga,
-                            chapters = emptyList(),
-                            fetchManga = true,
-                            fetchChapters = false,
-                        )
-                        val detailed = update.manga ?: source.getMangaDetails(smanga)
+                        val lockKey = "${source.id}::$mUrl"
+                        val mutex = mangaUpdateLocks.computeIfAbsent(lockKey) { Mutex() }
+                        val detailed = mutex.withLock {
+                            val update = source.getMangaUpdate(
+                                manga = smanga,
+                                chapters = emptyList(),
+                                fetchManga = true,
+                                fetchChapters = true,
+                            )
+                            val chList = update.chapters
+                            if (chList != null) {
+                                prefetchedChaptersCache[lockKey] = PrefetchedChapters(
+                                    fetchedAtMs = System.currentTimeMillis(),
+                                    chapters = chList,
+                                )
+                            } else {
+                                prefetchedChaptersCache.remove(lockKey)
+                            }
+                            update.manga ?: source.getMangaDetails(smanga)
+                        }
                         val extraWpGenres = extraWpGenresDeferred?.let {
                             runCatching { it.await() }.getOrDefault(emptyList())
                         }.orEmpty()
@@ -253,30 +303,163 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
                     "fetchChapters" -> {
                         val source = requireSource(call)
                         val mUrl = call.argument<String>("mangaUrl") ?: ""
-                        val smanga = SManga.create().apply {
-                            url = mUrl
-                            title = call.argument<String>("title") ?: ""
-                            mangaMemoCache.get("${source.id}::$mUrl")?.let { memo = it }
+                        val forceRefresh = call.argument<Boolean>("forceRefresh") == true
+                        val lockKey = "${source.id}::$mUrl"
+                        val host = sourceHost(source)
+
+                        val prefetched = if (!forceRefresh) {
+                            prefetchedChaptersCache.remove(lockKey)?.takeIf {
+                                (System.currentTimeMillis() - it.fetchedAtMs) <= PREFETCH_CHAPTERS_TTL_MS
+                            }?.chapters
+                        } else {
+                            prefetchedChaptersCache.remove(lockKey)
+                            null
                         }
-                        val update = source.getMangaUpdate(
-                            manga = smanga,
-                            chapters = emptyList(),
-                            fetchManga = false,
-                            fetchChapters = true,
-                        )
-                        val chapters = update.chapters ?: source.getChapterList(smanga)
+
+                        if (prefetched != null && prefetched.isEmpty() && host.isNotEmpty()) {
+                            throwIfAuthSignalPresent(host)
+                        }
+
+                        var chapters = if (prefetched != null && prefetched.isNotEmpty()) {
+                            prefetched
+                        } else {
+                            if (forceRefresh && host.isNotEmpty()) {
+                                NativeMihonLoader.networkHelper.markHostBypassCache(host, 12_000L)
+                            }
+                            val smanga = SManga.create().apply {
+                                url = mUrl
+                                title = call.argument<String>("title") ?: ""
+                                getMangaMemo(lockKey)?.let { memo = it }
+                            }
+                            val mutex = mangaUpdateLocks.computeIfAbsent(lockKey) { Mutex() }
+                            mutex.withLock {
+                                val update = source.getMangaUpdate(
+                                    manga = smanga,
+                                    chapters = emptyList(),
+                                    fetchManga = false,
+                                    fetchChapters = true,
+                                )
+                                update.chapters ?: source.getChapterList(smanga)
+                            }
+                        }
+
+                        // If empty, check if an auth/login redirect or Cloudflare challenge happened.
+                        // Otherwise bypass OkHttp's 10-minute cache and retry once for freshly uploaded chapters.
+                        if (chapters.isEmpty() && host.isNotEmpty()) {
+                            throwIfAuthSignalPresent(host)
+                            if (!forceRefresh) {
+                                NativeMihonLoader.networkHelper.markHostBypassCache(host, 12_000L)
+                                val smanga = SManga.create().apply {
+                                    url = mUrl
+                                    title = call.argument<String>("title") ?: ""
+                                    getMangaMemo(lockKey)?.let { memo = it }
+                                }
+                                val mutex = mangaUpdateLocks.computeIfAbsent(lockKey) { Mutex() }
+                                chapters = mutex.withLock {
+                                    val retryUpdate = source.getMangaUpdate(
+                                        manga = smanga,
+                                        chapters = emptyList(),
+                                        fetchManga = false,
+                                        fetchChapters = true,
+                                    )
+                                    retryUpdate.chapters ?: source.getChapterList(smanga)
+                                }
+                                if (chapters.isEmpty()) {
+                                    throwIfAuthSignalPresent(host)
+                                }
+                            }
+                        }
+                        if (chapters.isEmpty() && source is HttpSource) {
+                            val smanga = SManga.create().apply {
+                                url = mUrl
+                                title = call.argument<String>("title") ?: ""
+                            }
+                            val webUrl = runCatching { source.getMangaUrl(smanga) }.getOrDefault("")
+                            probeAuthWallIfEmpty(source, webUrl)
+                        }
+
                         chapters.map { ch -> serializeChapter(source, ch) }
                     }
                     "fetchChapterPages" -> {
                         val source = requireSource(call)
-                        val chUrl = call.argument<String>("chapterUrl") ?: ""
+                        val rawChUrl = call.argument<String>("chapterUrl") ?: ""
+                        val forceRefresh = call.argument<Boolean>("forceRefresh") == true
+                        val chUrl = normalizeChapterUrlForSource(source, rawChUrl)
+                        val host = sourceHost(source)
+                        if (forceRefresh && host.isNotEmpty()) {
+                            NativeMihonLoader.networkHelper.markHostBypassCache(host, 12_000L)
+                        }
+                        if (host.isNotEmpty()) {
+                            NativeMihonLoader.networkHelper.clearAuthSignal(host)
+                        }
                         val chapter = SChapter.create().apply {
                             url = chUrl
                             name = call.argument<String>("chapterName") ?: ""
-                            chapterMemoCache.get("${source.id}::$chUrl")?.let { memo = it }
+                            getChapterMemo("${source.id}::$chUrl")?.let { memo = it }
+                                ?: getChapterMemo("${source.id}::$rawChUrl")?.let { memo = it }
                         }
-                        val pages = source.getPageList(chapter)
+                        var pages = source.getPageList(chapter)
+                        if (pages.isEmpty() && host.isNotEmpty()) {
+                            throwIfAuthSignalPresent(host)
+                            // Retry once bypassing OkHttp disk cache so newly uploaded / post-login chapters load immediately.
+                            NativeMihonLoader.networkHelper.markHostBypassCache(host, 12_000L)
+                            pages = source.getPageList(chapter)
+                            if (pages.isEmpty()) {
+                                throwIfAuthSignalPresent(host)
+                            }
+                        }
+                        if (pages.isEmpty() && source is HttpSource) {
+                            val webUrl = runCatching { source.getChapterUrl(chapter) }.getOrDefault("")
+                            probeAuthWallIfEmpty(source, webUrl)
+                        }
                         resolveAndSerializePages(source, pages)
+                    }
+                    "clearHttpCache" -> {
+                        val sourceId = call.argument<String>("sourceId")
+                        if (!sourceId.isNullOrBlank()) {
+                            val src = NativeMihonLoader.getSource(sourceId)
+                            val host = if (src != null) sourceHost(src) else ""
+                            if (host.isNotEmpty()) {
+                                NativeMihonLoader.networkHelper.markHostBypassCache(host, 15_000L)
+                                NativeMihonLoader.networkHelper.clearAuthSignal(host)
+                            }
+                            prefetchedChaptersCache.keys.removeAll { it.startsWith("$sourceId::") }
+                        }
+                        NativeMihonLoader.networkHelper.clearHttpCache()
+                        null
+                    }
+                    "getMangaWebUrl" -> {
+                        val source = requireSource(call)
+                        val mUrl = call.argument<String>("mangaUrl") ?: ""
+                        if (source is HttpSource) {
+                            val smanga = SManga.create().apply {
+                                url = mUrl
+                                title = call.argument<String>("title") ?: ""
+                                getMangaMemo("${source.id}::$mUrl")?.let { memo = it }
+                            }
+                            runCatching { source.getMangaUrl(smanga) }.getOrNull()
+                                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                                ?: resolveRelativeWebUrl(source.baseUrl, mUrl)
+                        } else {
+                            ""
+                        }
+                    }
+                    "getChapterWebUrl" -> {
+                        val source = requireSource(call)
+                        val rawChUrl = call.argument<String>("chapterUrl") ?: ""
+                        val chUrl = normalizeChapterUrlForSource(source, rawChUrl)
+                        if (source is HttpSource) {
+                            val chapter = SChapter.create().apply {
+                                url = chUrl
+                                name = call.argument<String>("chapterName") ?: ""
+                                getChapterMemo("${source.id}::$chUrl")?.let { memo = it }
+                            }
+                            runCatching { source.getChapterUrl(chapter) }.getOrNull()
+                                ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                                ?: resolveRelativeWebUrl(source.baseUrl, chUrl)
+                        } else {
+                            ""
+                        }
                     }
                     "getSourcePreferences" -> {
                         val source = requireSource(call)
@@ -339,7 +522,7 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
         val rawUrl = runCatching { manga.url }.getOrDefault("").ifBlank { fallbackUrl }
         val rawTitle = runCatching { manga.title }.getOrDefault("").ifBlank { fallbackTitle }
         if (rawUrl.isNotBlank() && manga.memo.isNotEmpty()) {
-            mangaMemoCache.put("${source.id}::$rawUrl", manga.memo)
+            putMangaMemo("${source.id}::$rawUrl", manga.memo)
         }
         val rawThumb = manga.thumbnail_url.orEmpty()
         val proxiedThumb = if (rawThumb.isNotBlank() && source is HttpSource) {
@@ -366,7 +549,7 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
     private fun serializeChapter(source: Source, ch: SChapter): Map<String, Any?> {
         val chUrl = runCatching { ch.url }.getOrDefault("")
         if (chUrl.isNotBlank() && ch.memo.isNotEmpty()) {
-            chapterMemoCache.put("${source.id}::$chUrl", ch.memo)
+            putChapterMemo("${source.id}::$chUrl", ch.memo)
         }
         return mapOf(
             "url" to chUrl,
@@ -375,6 +558,192 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
             "scanlator" to (ch.scanlator ?: ""),
             "dateUpload" to ch.date_upload,
         )
+    }
+
+    private fun sourceHost(source: Source): String {
+        val http = source as? HttpSource ?: return ""
+        return http.baseUrl.toHttpUrlOrNull()?.host.orEmpty()
+    }
+
+    private fun resolveRelativeWebUrl(baseUrl: String, pathOrUrl: String): String {
+        val trimmed = pathOrUrl.trim()
+        if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) return trimmed
+        val base = baseUrl.trimEnd('/')
+        if (base.isEmpty()) return trimmed
+        if (trimmed.isEmpty()) return "$base/"
+        return if (trimmed.startsWith("/")) "$base$trimmed" else "$base/$trimmed"
+    }
+
+    private fun normalizeChapterUrlForSource(source: Source, rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        val http = source as? HttpSource ?: return trimmed
+        if (!trimmed.startsWith("http://") && !trimmed.startsWith("https://")) {
+            return trimmed
+        }
+        val base = http.baseUrl.trimEnd('/')
+        if (base.isEmpty()) return trimmed
+        val probe = SChapter.create().apply {
+            url = trimmed
+            name = ""
+        }
+        val built = runCatching { http.getChapterUrl(probe) }.getOrDefault("")
+        // Only strip baseUrl when the extension concatenated baseUrl + fullUrl (producing http...http).
+        if (built.indexOf("http", startIndex = 8) > 0) {
+            val parsed = trimmed.toHttpUrlOrNull()
+            if (parsed != null) {
+                val path = parsed.encodedPath
+                val query = parsed.encodedQuery
+                val frag = parsed.encodedFragment
+                return buildString {
+                    append(path)
+                    if (!query.isNullOrEmpty()) append('?').append(query)
+                    if (!frag.isNullOrEmpty()) append('#').append(frag)
+                }
+            }
+        }
+        return trimmed
+    }
+
+    private fun throwIfAuthSignalPresent(host: String) {
+        val signal = NativeMihonLoader.networkHelper.consumeRecentAuthSignal(host) ?: return
+        when (signal.type) {
+            "LOGIN_REQUIRED" -> throw IllegalStateException(
+                "LOGIN_REQUIRED: Situs sumber mengalihkan ke halaman login (${signal.redirectUrl}). Buka WebView untuk masuk, lalu muat ulang.",
+            )
+            "CLOUDFLARE" -> throw IllegalStateException(
+                "CLOUDFLARE_CHALLENGE: Situs sumber memerlukan verifikasi Cloudflare (${signal.redirectUrl}). Buka WebView lalu coba lagi.",
+            )
+        }
+    }
+
+    private suspend fun probeAuthWallIfEmpty(source: HttpSource, targetUrl: String) {
+        if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) return
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val req = Request.Builder()
+                    .url(targetUrl)
+                    .headers(source.headers)
+                    .cacheControl(CacheControl.FORCE_NETWORK)
+                    .build()
+                val probeClient = NativeMihonLoader.networkHelper.client.newBuilder()
+                    .callTimeout(8, TimeUnit.SECONDS)
+                    .build()
+                probeClient.newCall(req).execute().use { resp ->
+                    val finalUrl = resp.request.url.toString()
+                    val code = resp.code
+                    val cf = resp.header("cf-mitigated").orEmpty().lowercase()
+                    val srv = resp.header("server").orEmpty().lowercase()
+                    if (CloudflareInterceptor.looksLikeLoginUrl(finalUrl)) {
+                        return@use "LOGIN_REQUIRED:$finalUrl"
+                    }
+                    if (cf.contains("challenge") || ((code == 403 || code == 503) && srv.contains("cloudflare"))) {
+                        return@use "CLOUDFLARE:$finalUrl"
+                    }
+                    if (code in 200..299) {
+                        val snippet = resp.peekBody(16 * 1024).string().lowercase()
+                        val hasLoginForm =
+                            snippet.contains("login terlebih dahulu") ||
+                                snippet.contains("wp-login.php") ||
+                                (snippet.contains("name=\"log\"") && snippet.contains("name=\"pwd\"")) ||
+                                (snippet.contains("type=\"password\"") && snippet.contains("login"))
+                        if (hasLoginForm) {
+                            return@use "LOGIN_REQUIRED:$finalUrl"
+                        }
+                        if (snippet.contains("just a moment...") && snippet.contains("cloudflare")) {
+                            return@use "CLOUDFLARE:$finalUrl"
+                        }
+                    }
+                    null
+                }
+            }.getOrNull()
+        } ?: return
+
+        if (result.startsWith("LOGIN_REQUIRED:")) {
+            val url = result.removePrefix("LOGIN_REQUIRED:")
+            throw IllegalStateException(
+                "LOGIN_REQUIRED: Situs sumber mewajibkan login untuk membuka halaman ini ($url). Buka WebView untuk masuk, lalu coba lagi.",
+            )
+        }
+        if (result.startsWith("CLOUDFLARE:")) {
+            val url = result.removePrefix("CLOUDFLARE:")
+            throw IllegalStateException(
+                "CLOUDFLARE_CHALLENGE: Situs sumber memerlukan verifikasi Cloudflare ($url). Buka WebView lalu coba lagi.",
+            )
+        }
+    }
+
+    private fun loadPersistedMemosIfNeeded() {
+        if (memoLoadedFromDisk) return
+        synchronized(memoDiskLock) {
+            if (memoLoadedFromDisk) return
+            val prefs = application.getSharedPreferences(MEMO_PREFS_NAME, Context.MODE_PRIVATE)
+            loadMemoMapIntoCache(prefs.getString(MEMO_MANGA_KEY, null), mangaMemoCache)
+            loadMemoMapIntoCache(prefs.getString(MEMO_CHAPTER_KEY, null), chapterMemoCache)
+            memoLoadedFromDisk = true
+        }
+    }
+
+    private fun loadMemoMapIntoCache(raw: String?, cache: LruCache<String, JsonObject>) {
+        if (raw.isNullOrBlank()) return
+        runCatching {
+            val root = JSONObject(raw)
+            val keys = root.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = root.optString(k, "")
+                if (v.isNotEmpty()) {
+                    val parsed = memoJson.parseToJsonElement(v) as? JsonObject
+                    if (parsed != null && parsed.isNotEmpty()) {
+                        cache.put(k, parsed)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun getMangaMemo(key: String): JsonObject? {
+        loadPersistedMemosIfNeeded()
+        return mangaMemoCache.get(key)
+    }
+
+    private fun getChapterMemo(key: String): JsonObject? {
+        loadPersistedMemosIfNeeded()
+        return chapterMemoCache.get(key)
+    }
+
+    private fun putMangaMemo(key: String, memo: JsonObject) {
+        mangaMemoCache.put(key, memo)
+        persistMemoAsync(MEMO_MANGA_KEY, mangaMemoCache, MAX_PERSISTED_MANGA_MEMOS)
+    }
+
+    private fun putChapterMemo(key: String, memo: JsonObject) {
+        chapterMemoCache.put(key, memo)
+        persistMemoAsync(MEMO_CHAPTER_KEY, chapterMemoCache, MAX_PERSISTED_CHAPTER_MEMOS)
+    }
+
+    private fun persistMemoAsync(
+        prefKey: String,
+        cache: LruCache<String, JsonObject>,
+        maxEntries: Int,
+    ) {
+        scope.launch {
+            synchronized(memoDiskLock) {
+                runCatching {
+                    val snapshot = cache.snapshot()
+                    val obj = JSONObject()
+                    val entries = snapshot.entries.toList().takeLast(maxEntries)
+                    for ((k, v) in entries) {
+                        if (v.isNotEmpty()) {
+                            obj.put(k, v.toString())
+                        }
+                    }
+                    application.getSharedPreferences(MEMO_PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(prefKey, obj.toString())
+                        .apply()
+                }
+            }
+        }
     }
 
     private fun resolveAndSerializePages(

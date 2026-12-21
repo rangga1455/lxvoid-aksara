@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../core/utils/chapter_ordering.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/language_catalog.dart';
 import '../../core/utils/manga_metadata_parser.dart';
@@ -15,6 +16,7 @@ import '../../core/widgets/app_snackbar.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/universal_image.dart';
 import '../../extensions/engines/local_source.dart';
+import '../../extensions/engines/native_mihon_source.dart';
 import '../../extensions/manga_source.dart';
 import '../../models/chapter.dart';
 import '../../models/enums.dart';
@@ -42,17 +44,13 @@ class MangaDetailScreen extends ConsumerStatefulWidget {
   /// order (excluding [anchor] itself).
   static List<String> previousChapterIds(
     List<Chapter> chapters,
-    Chapter anchor,
-  ) {
-    final ordered = List<Chapter>.from(chapters)
-      ..sort((a, b) {
-        if (a.chapterNumber >= 0 &&
-            b.chapterNumber >= 0 &&
-            a.chapterNumber != b.chapterNumber) {
-          return a.chapterNumber.compareTo(b.chapterNumber);
-        }
-        return b.sourceOrder.compareTo(a.sourceOrder);
-      });
+    Chapter anchor, {
+    String mangaTitle = '',
+  }) {
+    final ordered = ChapterOrdering.sortAscending(
+      chapters,
+      mangaTitle: mangaTitle,
+    );
     final idx = ordered.indexWhere((c) => c.id == anchor.id);
     if (idx <= 0) return const [];
     return ordered.take(idx).map((c) => c.id).toList();
@@ -71,7 +69,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
   String? _error;
   bool _synopsisExpanded = false;
   bool _showAllTags = false;
-  bool _sortDescending = true;
+  bool _sortDescending = false;
   _ChapterFilter _filter = _ChapterFilter.all;
   _DetailViewMode _viewMode = _DetailViewMode.chapters;
   final Set<String> _selectedChapterIds = {};
@@ -163,7 +161,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     );
   }
 
-  Future<void> _refreshFromSource() async {
+  Future<void> _refreshFromSource({bool forceRefresh = false}) async {
     final source = ref.read(sourceRegistryProvider).getById(_manga.sourceId);
     if (source == null) {
       if (mounted) {
@@ -185,9 +183,19 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
 
     try {
       final db = ref.read(databaseProvider);
-      final details = await source.fetchMangaDetails(_manga);
+      final details = source is NativeMihonSource
+          ? await source.fetchMangaDetailsWithOptions(
+              _manga,
+              forceRefresh: forceRefresh,
+            )
+          : await source.fetchMangaDetails(_manga);
       final savedManga = await db.upsertManga(details);
-      final fetchedChapters = await source.fetchChapters(savedManga);
+      final fetchedChapters = source is NativeMihonSource
+          ? await source.fetchChaptersWithOptions(
+              savedManga,
+              forceRefresh: forceRefresh,
+            )
+          : await source.fetchChapters(savedManga);
       final mergedChapters = fetchedChapters.isNotEmpty
           ? await db.upsertChapters(savedManga.id, fetchedChapters)
           : await db.getChaptersForManga(savedManga.id);
@@ -206,7 +214,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       if (_viewMode == _DetailViewMode.pagePreview) {
         final target = _resolvePreviewChapter();
         if (target != null) {
-          _loadPreviewPagesFor(target, force: false);
+          _loadPreviewPagesFor(target, force: forceRefresh);
         }
       }
     } catch (e) {
@@ -233,16 +241,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
   }
 
   List<Chapter> _chaptersInReadingOrder() {
-    final list = List<Chapter>.from(_chapters);
-    list.sort((a, b) {
-      if (a.chapterNumber >= 0 &&
-          b.chapterNumber >= 0 &&
-          a.chapterNumber != b.chapterNumber) {
-        return a.chapterNumber.compareTo(b.chapterNumber);
-      }
-      return b.sourceOrder.compareTo(a.sourceOrder);
-    });
-    return list;
+    return ChapterOrdering.sortAscending(_chapters, mangaTitle: _manga.title);
   }
 
   Chapter? _resolvePreviewChapter() {
@@ -282,7 +281,12 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
         if (source == null) {
           throw Exception(tr('Extension source tidak aktif.', 'Source extension is disabled.'));
         }
-        pages = await source.fetchChapterPages(chapter);
+        pages = source is NativeMihonSource
+            ? await source.fetchChapterPagesWithOptions(
+                chapter,
+                forceRefresh: force,
+              )
+            : await source.fetchChapterPages(chapter);
       }
 
       if (!mounted) return;
@@ -495,20 +499,41 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
   }
 
   String _resolveShareUrl(MangaSource? source) {
-    final url = _manga.url;
+    final url = _manga.url.trim();
     if (SecurityGuard.safeLaunchableHttpUri(url) != null) return url;
     if (_manga.sourceId.startsWith('org.mangadex')) {
       return 'https://mangadex.org/title/${Uri.encodeComponent(_manga.url)}';
     }
-    if (source != null &&
-        SecurityGuard.safeLaunchableHttpUri(source.baseUrl) != null) {
-      return source.baseUrl;
+    if (source != null) {
+      final base = source.baseUrl.trim();
+      final baseUri = SecurityGuard.safeLaunchableHttpUri(base);
+      if (baseUri != null) {
+        if (url.isNotEmpty) {
+          final joined = url.startsWith('/')
+              ? '${base.replaceFirst(RegExp(r'/+$'), '')}$url'
+              : '${base.replaceFirst(RegExp(r'/+$'), '')}/$url';
+          if (SecurityGuard.safeLaunchableHttpUri(joined) != null) {
+            return joined;
+          }
+        }
+        return base;
+      }
     }
     return '';
   }
 
+  Future<String> _resolveWebViewUrl(MangaSource? source) async {
+    if (source is NativeMihonSource) {
+      final nativeUrl = await source.resolveMangaWebUrl(_manga);
+      if (SecurityGuard.safeLaunchableHttpUri(nativeUrl) != null) {
+        return nativeUrl;
+      }
+    }
+    return _resolveShareUrl(source);
+  }
+
   Future<void> _shareManga(MangaSource? source) async {
-    final url = _resolveShareUrl(source);
+    final url = await _resolveWebViewUrl(source);
     final text = url.isNotEmpty ? '${_manga.title}\n$url' : _manga.title;
     await Clipboard.setData(ClipboardData(text: text));
     if (!mounted) return;
@@ -525,7 +550,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
 
   Future<void> _openWebViewUrl() async {
     final source = ref.read(sourceRegistryProvider).getById(_manga.sourceId);
-    final url = _resolveShareUrl(source);
+    final url = await _resolveWebViewUrl(source);
     if (url.isEmpty) return;
     final uri = SecurityGuard.safeLaunchableHttpUri(url);
     if (uri != null) {
@@ -535,7 +560,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
 
   Future<void> _openInternalWebView() async {
     final source = ref.read(sourceRegistryProvider).getById(_manga.sourceId);
-    final url = _resolveShareUrl(source);
+    final url = await _resolveWebViewUrl(source);
     if (url.isEmpty) return;
     final ua = ref.read(settingsProvider).value?.customUserAgent ?? '';
     final opened = await WebViewPlatformService.openWebView(
@@ -544,7 +569,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       userAgent: ua,
     );
     if (opened && mounted) {
-      await _refreshFromSource();
+      if (source is NativeMihonSource) {
+        await source.clearHttpCache();
+      }
+      await _refreshFromSource(forceRefresh: true);
     } else if (!opened) {
       await _openWebViewUrl();
     }
@@ -568,17 +596,12 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
 
   Chapter? _findResumeChapter() {
     if (_chapters.isEmpty) return null;
-    final unread = _chapters.where((c) => !c.isRead).toList();
+    final ordered = _chaptersInReadingOrder();
+    final unread = ordered.where((c) => !c.isRead).toList();
     if (unread.isNotEmpty) {
-      unread.sort((a, b) {
-        if (a.chapterNumber >= 0 && b.chapterNumber >= 0) {
-          return a.chapterNumber.compareTo(b.chapterNumber);
-        }
-        return b.sourceOrder.compareTo(a.sourceOrder);
-      });
       return unread.first;
     }
-    return _chapters.first;
+    return ordered.last;
   }
 
   List<Chapter> get _displayedChapters {
@@ -598,18 +621,11 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
       }
     }).toList();
 
-    filtered.sort((a, b) {
-      int cmp;
-      if (a.chapterNumber >= 0 &&
-          b.chapterNumber >= 0 &&
-          a.chapterNumber != b.chapterNumber) {
-        cmp = a.chapterNumber.compareTo(b.chapterNumber);
-      } else {
-        cmp = b.sourceOrder.compareTo(a.sourceOrder);
-      }
-      return _sortDescending ? -cmp : cmp;
-    });
-    return filtered;
+    return ChapterOrdering.sortForDisplay(
+      filtered,
+      descending: _sortDescending,
+      mangaTitle: _manga.title,
+    );
   }
 
   void _enqueueQuickDownload(MangaSource source, int count) {
@@ -794,7 +810,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               // ==================== LAYER 1: HERO + FULL METADATA ====================
               Positioned.fill(
                 child: RefreshIndicator(
-                  onRefresh: _refreshFromSource,
+                  onRefresh: () => _refreshFromSource(forceRefresh: true),
                   child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: EdgeInsets.only(bottom: collapsedHeight + 28),
@@ -1125,7 +1141,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                           onSelected: (action) async {
                             switch (action) {
                               case 'refresh':
-                                await _refreshFromSource();
+                                await _refreshFromSource(forceRefresh: true);
                               case 'reader_mode':
                                 await _pickReaderModeOverride();
                               case 'webview':
@@ -1364,6 +1380,26 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                   ),
 
                   if (!_loading &&
+                      _error != null &&
+                      _chapters.isEmpty &&
+                      source != null &&
+                      !source.isLocal)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                      child: Material(
+                        color: cs.errorContainer.withValues(alpha: 0.35),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: ErrorStateView(
+                          error: _error!,
+                          compact: true,
+                          onRetry: () => _refreshFromSource(forceRefresh: true),
+                          onOpenWebView: _openInternalWebView,
+                        ),
+                      ),
+                    )
+                  else if (!_loading &&
                       _error == null &&
                       _chapters.isEmpty &&
                       source != null &&
@@ -1373,6 +1409,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       child: _NoChaptersNotice(
                         onSearchOtherSources: () =>
                             _openOtherSources(parsedMeta.originalTitle),
+                        onOpenWebView: _openInternalWebView,
                       ),
                     ),
 
@@ -2084,7 +2121,10 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           child: ErrorStateView(
             error: _error!,
             compact: true,
-            onRetry: _refreshFromSource,
+            onRetry: () => _refreshFromSource(forceRefresh: true),
+            onOpenWebView: source != null && !source.isLocal
+                ? _openInternalWebView
+                : null,
           ),
         ),
       ];
@@ -2144,14 +2184,26 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                       source != null &&
                       !source.isLocal) ...[
                     const SizedBox(height: 12),
-                    FilledButton.icon(
-                      icon: const Icon(Icons.travel_explore_rounded, size: 18),
-                      label: Text(
-                        tr('Cari di sumber lain', 'Search other sources'),
-                      ),
-                      onPressed: () => _openOtherSources(
-                        MangaMetadataParser.parse(_manga).originalTitle,
-                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        FilledButton.icon(
+                          icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                          label: Text(
+                            tr('Cari di sumber lain', 'Search other sources'),
+                          ),
+                          onPressed: () => _openOtherSources(
+                            MangaMetadataParser.parse(_manga).originalTitle,
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.public_rounded, size: 18),
+                          label: Text(tr('Buka di WebView', 'Open in WebView')),
+                          onPressed: _openInternalWebView,
+                        ),
+                      ],
                     ),
                   ] else if (_viewMode != _DetailViewMode.bookmarks &&
                       _chapters.isNotEmpty &&
@@ -2294,6 +2346,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               error: _previewPagesError!,
               compact: true,
               onRetry: () => _loadPreviewPagesFor(activeChapter, force: true),
+              onOpenWebView: _openInternalWebView,
             ),
           )
         else if (pages == null || pages.isEmpty)
@@ -2643,6 +2696,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 final prevIds = MangaDetailScreen.previousChapterIds(
                   _chapters,
                   ch,
+                  mangaTitle: _manga.title,
                 );
                 if (prevIds.isNotEmpty) {
                   await ref
@@ -2730,9 +2784,13 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
 /// (e.g. licensed titles removed from MangaDex), so the reader isn't left at
 /// a dead end and gets a one-tap way to find the comic elsewhere.
 class _NoChaptersNotice extends StatelessWidget {
-  const _NoChaptersNotice({required this.onSearchOtherSources});
+  const _NoChaptersNotice({
+    required this.onSearchOtherSources,
+    this.onOpenWebView,
+  });
 
   final VoidCallback onSearchOtherSources;
+  final VoidCallback? onOpenWebView;
 
   @override
   Widget build(BuildContext context) {
@@ -2764,16 +2822,28 @@ class _NoChaptersNotice extends StatelessWidget {
             const SizedBox(height: 4),
             Text(
               tr(
-                'Biasanya karena chapternya dihapus atau belum diterjemahkan. Coba cari judul yang sama di sumber lain.',
-                'Usually the chapters were removed or not translated yet. Try finding the same title in another source.',
+                'Bisa karena perlu login/verifikasi di WebView, atau chapternya belum tersedia. Coba buka di WebView atau cari di sumber lain.',
+                'It may need login or verification in WebView, or chapters are unavailable here. Try opening WebView or searching another source.',
               ),
               style: TextStyle(fontSize: 12.5, color: cs.onSurfaceVariant),
             ),
             const SizedBox(height: 10),
-            FilledButton.icon(
-              icon: const Icon(Icons.travel_explore_rounded, size: 18),
-              label: Text(tr('Cari di sumber lain', 'Search other sources')),
-              onPressed: onSearchOtherSources,
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  icon: const Icon(Icons.travel_explore_rounded, size: 18),
+                  label: Text(tr('Cari di sumber lain', 'Search other sources')),
+                  onPressed: onSearchOtherSources,
+                ),
+                if (onOpenWebView != null)
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.public_rounded, size: 18),
+                    label: Text(tr('Buka di WebView', 'Open in WebView')),
+                    onPressed: onOpenWebView,
+                  ),
+              ],
             ),
           ],
         ),

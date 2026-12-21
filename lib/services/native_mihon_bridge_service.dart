@@ -223,6 +223,7 @@ class NativeMihonBridgeService {
     required String mangaUrl,
     required String title,
     String? thumbnailUrl,
+    bool forceRefresh = false,
   }) async {
     await _ensureProxyReady();
     final raw = await _invoke<Map<dynamic, dynamic>>('fetchMangaDetails', {
@@ -230,6 +231,7 @@ class NativeMihonBridgeService {
       'mangaUrl': mangaUrl,
       'title': title,
       'thumbnailUrl': thumbnailUrl ?? '',
+      if (forceRefresh) 'forceRefresh': true,
     });
     return _castStringMap(raw);
   }
@@ -238,11 +240,13 @@ class NativeMihonBridgeService {
     String sourceId, {
     required String mangaUrl,
     required String title,
+    bool forceRefresh = false,
   }) async {
     final raw = await _invoke<List<dynamic>>('fetchChapters', {
       'sourceId': sourceId,
       'mangaUrl': mangaUrl,
       'title': title,
+      if (forceRefresh) 'forceRefresh': true,
     });
     return raw ?? const [];
   }
@@ -251,14 +255,61 @@ class NativeMihonBridgeService {
     String sourceId, {
     required String chapterUrl,
     required String chapterName,
+    bool forceRefresh = false,
   }) async {
     await _ensureProxyReady();
     final raw = await _invoke<List<dynamic>>('fetchChapterPages', {
       'sourceId': sourceId,
       'chapterUrl': chapterUrl,
       'chapterName': chapterName,
+      if (forceRefresh) 'forceRefresh': true,
     });
     return raw ?? const [];
+  }
+
+  Future<void> clearHttpCache({String? sourceId}) async {
+    if (!isSupported) return;
+    try {
+      await _channel.invokeMethod<void>('clearHttpCache', {
+        if (sourceId != null && sourceId.isNotEmpty) 'sourceId': sourceId,
+      });
+    } catch (_) {}
+  }
+
+  Future<String> getMangaWebUrl(
+    String sourceId, {
+    required String mangaUrl,
+    String title = '',
+  }) async {
+    if (!isSupported) return '';
+    try {
+      final raw = await _channel.invokeMethod<String>('getMangaWebUrl', {
+        'sourceId': sourceId,
+        'mangaUrl': mangaUrl,
+        'title': title,
+      });
+      return raw?.trim() ?? '';
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<String> getChapterWebUrl(
+    String sourceId, {
+    required String chapterUrl,
+    String chapterName = '',
+  }) async {
+    if (!isSupported) return '';
+    try {
+      final raw = await _channel.invokeMethod<String>('getChapterWebUrl', {
+        'sourceId': sourceId,
+        'chapterUrl': chapterUrl,
+        'chapterName': chapterName,
+      });
+      return raw?.trim() ?? '';
+    } catch (_) {
+      return '';
+    }
   }
 
   Future<List<SourcePreference>> fetchSourcePreferences(String sourceId) async {

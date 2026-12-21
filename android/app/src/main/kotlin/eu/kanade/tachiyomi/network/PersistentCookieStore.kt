@@ -34,7 +34,7 @@ class PersistentCookieStore(context: Context) : CookieStore {
 
     fun addAll(url: HttpUrl, cookies: List<Cookie>) {
         lock.withLock {
-            val host = url.host
+            val host = url.host.lowercase()
             val existing = cookieMap.getOrPut(host) { mutableListOf() }
             val byKey = LinkedHashMap<String, Cookie>()
             for (c in existing) {
@@ -42,6 +42,9 @@ class PersistentCookieStore(context: Context) : CookieStore {
             }
             for (c in cookies) {
                 val key = "${c.name}|${c.domain}|${c.path}"
+                // Remove older host-only / domain-variant copies with the same name so
+                // fresh WebView login or Cloudflare cookies cleanly replace stale ones.
+                byKey.entries.removeAll { it.value.name == c.name && it.key != key }
                 if (hasExpired(c)) {
                     byKey.remove(key)
                 } else {

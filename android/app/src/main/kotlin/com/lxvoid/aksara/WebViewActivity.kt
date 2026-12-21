@@ -305,31 +305,55 @@ class WebViewActivity : Activity() {
             val httpUrl = rawUrl.toHttpUrlOrNull() ?: return
             val cm = CookieManager.getInstance()
             cm.flush()
-            val header = cm.getCookie(rawUrl).orEmpty()
-            if (header.isBlank()) return
-            val parsed = header.split(";").mapNotNull { segment ->
-                val pair = segment.trim()
-                if (pair.isEmpty() || !pair.contains("=")) return@mapNotNull null
-                Cookie.parse(httpUrl, pair) ?: run {
+
+            val host = httpUrl.host.lowercase()
+            val apex = host.removePrefix("www.")
+            val probeUrls = linkedSetOf(
+                rawUrl,
+                "https://$host/",
+                "http://$host/",
+                "https://$apex/",
+                "http://$apex/",
+            )
+
+            // CookieManager.getCookie() only emits `name=value` pairs without Expires/Max-Age.
+            // Assign a 30-day persistent expiry and apex domain so login & Cloudflare cookies
+            // survive app restarts and match both http/https and www/apex variants.
+            val expiresAt = System.currentTimeMillis() + 30L * 24L * 60L * 60L * 1000L
+            val parsedByName = LinkedHashMap<String, Cookie>()
+            for (probe in probeUrls) {
+                val header = cm.getCookie(probe).orEmpty()
+                if (header.isBlank()) continue
+                for (segment in header.split(";")) {
+                    val pair = segment.trim()
                     val eq = pair.indexOf('=')
+                    if (eq <= 0) continue
                     val name = pair.substring(0, eq).trim()
                     val value = pair.substring(eq + 1).trim()
-                    if (name.isEmpty()) {
-                        null
-                    } else {
-                        runCatching {
-                            Cookie.Builder()
-                                .name(name)
-                                .value(value)
-                                .domain(httpUrl.host)
-                                .path("/")
-                                .build()
-                        }.getOrNull()
+                    if (name.isEmpty()) continue
+                    runCatching {
+                        Cookie.Builder()
+                            .name(name)
+                            .value(value)
+                            .domain(apex)
+                            .path("/")
+                            .expiresAt(expiresAt)
+                            .build()
+                    }.getOrNull()?.let { cookie ->
+                        parsedByName[name] = cookie
                     }
                 }
             }
-            if (parsed.isNotEmpty()) {
-                NativeMihonLoader.networkHelper.cookieStore.addAll(httpUrl, parsed)
+
+            if (parsedByName.isNotEmpty()) {
+                val canonicalUrl = "https://$host/".toHttpUrlOrNull() ?: httpUrl
+                NativeMihonLoader.networkHelper.cookieStore.addAll(
+                    canonicalUrl,
+                    parsedByName.values.toList(),
+                )
+                NativeMihonLoader.networkHelper.clearAuthSignal(host)
+                NativeMihonLoader.networkHelper.markHostBypassCache(host, 20_000L)
+                NativeMihonLoader.networkHelper.clearHttpCache()
             }
         }
     }
