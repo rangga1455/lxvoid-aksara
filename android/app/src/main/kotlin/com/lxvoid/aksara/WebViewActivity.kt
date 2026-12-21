@@ -24,7 +24,11 @@ import android.widget.TextView
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.webkit.ProxyConfig
+import androidx.webkit.ProxyController
+import androidx.webkit.WebViewFeature
 import com.lxvoid.aksara.mihon.NativeMihonLoader
+import com.lxvoid.aksara.mihon.WebViewDohProxyServer
 import okhttp3.Cookie
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
@@ -73,6 +77,7 @@ class WebViewActivity : Activity() {
         initialUrl = rawUrl
         val rawTitle = intent.getStringExtra(EXTRA_TITLE)?.trim().orEmpty()
         val customUa = intent.getStringExtra(EXTRA_USER_AGENT)?.trim().orEmpty()
+        runCatching { NativeMihonLoader.ensureInitialized(application) }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -229,7 +234,39 @@ class WebViewActivity : Activity() {
             }
         }
 
-        webView.loadUrl(rawUrl)
+        loadWithDohProxy(rawUrl)
+    }
+
+    private fun loadWithDohProxy(targetUrl: String) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) {
+            webView.loadUrl(targetUrl)
+            return
+        }
+        val port = runCatching { WebViewDohProxyServer.ensureStarted() }.getOrDefault(-1)
+        if (port <= 0) {
+            webView.loadUrl(targetUrl)
+            return
+        }
+        try {
+            val config = ProxyConfig.Builder()
+                .addProxyRule("http://127.0.0.1:$port")
+                .addBypassRule("127.0.0.1")
+                .addBypassRule("localhost")
+                .addBypassRule("<local>")
+                .build()
+            ProxyController.getInstance().setProxyOverride(
+                config,
+                { runnable -> runOnUiThread(runnable) },
+                {
+                    if (!isFinishing && !isDestroyed) {
+                        webView.loadUrl(targetUrl)
+                    }
+                },
+            )
+        } catch (t: Throwable) {
+            CrashLogStore.append("WebViewActivity:proxy", t.message ?: t.javaClass.simpleName, t)
+            webView.loadUrl(targetUrl)
+        }
     }
 
     private fun makeToolbarButton(label: String, desc: String, onClick: () -> Unit): TextView {

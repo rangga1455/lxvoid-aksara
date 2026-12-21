@@ -30,6 +30,20 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry(
+    version: '1.3.1',
+    date: '2026-12-21',
+    sections: {
+      'Perbaikan': [
+        'Perbaiki WebView internal Android yang gagal memuat situs terblokir ISP (net::ERR_CONNECTION_CLOSED): WebView kini otomatis melewati proxy DoH lokal bawaan aplikasi (Cloudflare/Google/Quad9/AdGuard) tanpa perlu mengaktifkan Private DNS HP.',
+      ],
+    },
+    sectionsEn: {
+      'Fixes': [
+        'Fixed Android built-in WebView failing with net::ERR_CONNECTION_CLOSED on ISP DNS-blocked sites: WebView now automatically routes through the app\'s local DoH proxy (Cloudflare/Google/Quad9/AdGuard) without requiring Android Private DNS.',
+      ],
+    },
+  ),
+  ChangelogEntry(
     version: '1.3.0',
     date: '2026-12-21',
     sections: {

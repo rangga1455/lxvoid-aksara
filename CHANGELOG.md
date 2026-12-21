@@ -2,6 +2,11 @@
 
 Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
 
+## v1.3.1 — 2026-12-21
+
+### Perbaikan
+- Perbaiki **WebView internal Android** yang sebelumnya menampilkan `net::ERR_CONNECTION_CLOSED` pada situs yang diblokir DNS ISP: WebView kini otomatis melewati proxy **DNS over HTTPS (DoH)** lokal bawaan aplikasi tanpa perlu menyalakan Private DNS perangkat.
+
 ## v1.3.0 — 2026-12-21
 
 ### Baru
