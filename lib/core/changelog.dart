@@ -30,6 +30,22 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry(
+    version: '1.3.3',
+    date: '2026-12-25',
+    sections: {
+      'Perbaikan': [
+        'Perbaiki filter multi-tag dan multi-genre pada beberapa sumber agar menampilkan hasil gabungan (AND) yang memiliki seluruh tag terpilih, bukan hasil terpisah (OR).',
+        'Tambahkan penyaringan irisan tag otomatis dan penelusuran halaman lanjutan pada mesin ekstensi Android maupun tampilan daftar sumber agar hasil multi-tag tetap akurat dan tidak terlihat kosong.',
+      ],
+    },
+    sectionsEn: {
+      'Fixes': [
+        'Fixed multi-tag and multi-genre filtering across sources to return strict intersection (AND) matches containing every selected tag instead of separate (OR) results.',
+        'Added automatic tag-intersection filtering and follow-up pagination across both the Android extension engine and source browsing so multi-tag queries stay accurate without appearing empty.',
+      ],
+    },
+  ),
+  ChangelogEntry(
     version: '1.3.2',
     date: '2026-12-21',
     sections: {

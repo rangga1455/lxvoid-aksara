@@ -135,11 +135,30 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
             }
     }
 
+    private data class MultiGenreFilterSelection(
+        val includeNames: List<String>,
+        val excludeNames: List<String>,
+        val statusKey: String,
+        val typeKey: String,
+        val sortKey: String,
+    )
+
+    private class ApiMangaIntersectionCursor(
+        val anchorSlug: String,
+        val anchorTotal: Int,
+        var nextOffset: Int = 0,
+        val pending: ArrayDeque<SManga> = ArrayDeque(),
+        val seenUrls: MutableSet<String> = HashSet(),
+    )
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val prefetchedChaptersCache = ConcurrentHashMap<String, PrefetchedChapters>()
     private val wpTaxonomyCache = ConcurrentHashMap<String, WpTaxonomyCache>()
     private val wpFilterPlans = ConcurrentHashMap<String, WpFilterPlan>()
     private val wpEnrichableCache = ConcurrentHashMap<String, Boolean>()
+    private val apiMangaJsonSourceCache = ConcurrentHashMap<String, Boolean>()
+    private val apiMangaCursors = LruCache<String, ApiMangaIntersectionCursor>(20)
+    private val apiMangaCursorLock = Any()
 
     init {
         NativeMihonLoader.ensureInitialized(application)
@@ -217,7 +236,41 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
                             if (!changes.isNullOrEmpty()) {
                                 applyFilterChanges(filterList, changes)
                             }
-                            serializeMangasPage(source, source.getSearchManga(page, query, filterList))
+                            val multiGenreSel = if (source is HttpSource && !changes.isNullOrEmpty()) {
+                                extractMultiGenreSelection(filterList, query)
+                            } else {
+                                null
+                            }
+
+                            var resultPage: MangasPage? = null
+                            if (multiGenreSel != null &&
+                                source is HttpSource &&
+                                isApiMangaJsonOrSource(source)
+                            ) {
+                                resultPage = runCatching {
+                                    fetchApiMangaMultiGenreIntersection(
+                                        source = source,
+                                        page = page,
+                                        query = query,
+                                        selection = multiGenreSel,
+                                    )
+                                }.onFailure { err ->
+                                    Log.w(
+                                        TAG,
+                                        "API multi-genre intersection failed for ${source.name}, falling back: ${err.message}",
+                                    )
+                                }.getOrNull()
+                            }
+
+                            val finalPage = resultPage ?: run {
+                                val raw = source.getSearchManga(page, query, filterList)
+                                if (multiGenreSel != null) {
+                                    enforceStrictMultiTagAndIfPopulated(raw, multiGenreSel)
+                                } else {
+                                    raw
+                                }
+                            }
+                            serializeMangasPage(source, finalPage)
                         }
                     }
                     "getFilters" -> {
@@ -1338,10 +1391,10 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
             obj.optJSONArray("tags")?.let { ta ->
                 for (k in 0 until ta.length()) postTagIds.add(ta.optInt(k))
             }
-            if (usedFallbackOr) {
-                if (requiredCatIds.isNotEmpty() && !postCatIds.containsAll(requiredCatIds)) continue
-                if (requiredTagIds.isNotEmpty() && !postTagIds.containsAll(requiredTagIds)) continue
-            }
+            // Always enforce strict AND intersection (even if a WP site returned
+            // HTTP 200 while silently ignoring `operator=AND`).
+            if (requiredCatIds.isNotEmpty() && !postCatIds.containsAll(requiredCatIds)) continue
+            if (requiredTagIds.isNotEmpty() && !postTagIds.containsAll(requiredTagIds)) continue
 
             val thumb = extractWpEmbeddedThumbnail(obj)
             val genreNames = mutableListOf<String>()
@@ -1595,6 +1648,410 @@ class NativeMihonBridge(private val application: Application) : MethodChannel.Me
             if (item != null) out.add(item)
         }
         return out
+    }
+
+    // ==================== MULTI-TAG STRICT AND INTERSECTION ====================
+
+    private fun extractMultiGenreSelection(
+        filters: List<Filter<*>>,
+        query: String,
+    ): MultiGenreFilterSelection? {
+        // Respect explicit taxonomy search overrides (e.g. "Filter Tipe" + "Nama" when query is blank).
+        if (query.isBlank()) {
+            val hasTypeSelectActive = filters.filterIsInstance<Filter.Select<*>>().any { sel ->
+                val n = sel.name.lowercase()
+                (n.contains("filter tipe") || n.contains("filter type")) && sel.state > 0
+            }
+            val hasNameText = filters.filterIsInstance<Filter.Text>().any { txt ->
+                val n = txt.name.lowercase()
+                (n == "nama" || n == "name") && txt.state.isNotBlank()
+            }
+            if (hasTypeSelectActive && hasNameText) return null
+        }
+
+        // Respect explicit user-chosen OR / Any genre mode when a source provides one.
+        for (sel in filters.filterIsInstance<Filter.Select<*>>()) {
+            val n = sel.name.lowercase()
+            if (n.contains("condition") || n.contains("mode") || n.contains("kecocokan") || n.contains("operator")) {
+                val chosen = sel.displayValues.getOrNull(sel.state)?.lowercase().orEmpty()
+                if (chosen.startsWith("or") || chosen.contains(" or ") || chosen.contains("(or") ||
+                    chosen.contains("any") || chosen.contains("salah satu")
+                ) {
+                    return null
+                }
+            }
+        }
+
+        val includeNames = mutableListOf<String>()
+        val excludeNames = mutableListOf<String>()
+
+        fun scanGroups(list: List<Filter<*>>, insideTagGroup: Boolean) {
+            for (f in list) {
+                if (f is Filter.Group<*>) {
+                    val n = f.name.lowercase()
+                    val isTagGroup = insideTagGroup ||
+                        n.contains("genre") ||
+                        n.contains("tag") ||
+                        n.contains("tema") ||
+                        n.contains("theme") ||
+                        n.contains("categor") ||
+                        n.contains("kategori")
+                    scanGroups(f.state.filterIsInstance<Filter<*>>(), isTagGroup)
+                } else if (insideTagGroup) {
+                    when (f) {
+                        is Filter.CheckBox -> if (f.state) {
+                            val label = f.name.trim()
+                            if (label.isNotEmpty()) includeNames.add(label)
+                        }
+                        is Filter.TriState -> {
+                            val label = f.name.trim()
+                            if (label.isNotEmpty()) {
+                                when (f.state) {
+                                    Filter.TriState.STATE_INCLUDE -> includeNames.add(label)
+                                    Filter.TriState.STATE_EXCLUDE -> excludeNames.add(label)
+                                }
+                            }
+                        }
+                        else -> {}
+                    }
+                }
+            }
+        }
+        scanGroups(filters, insideTagGroup = false)
+
+        if (includeNames.size < 2) return null
+
+        var statusKey = ""
+        var typeKey = ""
+        var sortKey = "latest_chapter"
+
+        for (sel in filters.filterIsInstance<Filter.Select<*>>()) {
+            val n = sel.name.lowercase()
+            val chosen = sel.displayValues.getOrNull(sel.state)?.trim()?.lowercase().orEmpty()
+            when {
+                n.contains("status") -> {
+                    statusKey = when {
+                        chosen.contains("berlanjut") || chosen.contains("ongoing") || chosen.contains("publish") -> "publishing"
+                        chosen.contains("selesai") || chosen.contains("tamat") || chosen.contains("complet") -> "completed"
+                        chosen.contains("hiatus") -> "hiatus"
+                        else -> ""
+                    }
+                }
+                n.contains("kategori") || n == "category" || n == "type" || n == "tipe" -> {
+                    typeKey = when {
+                        chosen.contains("doujin") -> "doujinshi"
+                        chosen == "manga" -> "manga"
+                        chosen == "manhwa" -> "manhwa"
+                        chosen == "manhua" -> "manhua"
+                        else -> ""
+                    }
+                }
+                n.contains("urut") || n.contains("sort") || n.contains("order") -> {
+                    sortKey = when {
+                        chosen.contains("baru ditambahkan") || chosen.contains("newest") -> "newest"
+                        chosen.contains("terlama") || chosen.contains("oldest") -> "oldest"
+                        chosen.contains("populer") || chosen.contains("popular") || chosen.contains("rating") -> "rating"
+                        chosen.contains("a-z") || chosen.contains("title") -> "title_asc"
+                        else -> "latest_chapter"
+                    }
+                }
+            }
+        }
+
+        return MultiGenreFilterSelection(
+            includeNames = includeNames.distinct(),
+            excludeNames = excludeNames.distinct(),
+            statusKey = statusKey,
+            typeKey = typeKey,
+            sortKey = sortKey,
+        )
+    }
+
+    private suspend fun isApiMangaJsonOrSource(source: HttpSource): Boolean {
+        val sourceId = source.id.toString()
+        apiMangaJsonSourceCache[sourceId]?.let { return it }
+
+        // Only probe sources that carry an API app-secret header (e.g. JSON API manga
+        // backends whose `/api/manga?genre=a,b` treats commas as SQL OR).
+        if (source.headers["x-app-secret"].isNullOrBlank()) {
+            apiMangaJsonSourceCache[sourceId] = false
+            return false
+        }
+
+        val base = source.baseUrl.trimEnd('/')
+        if (base.isBlank()) {
+            apiMangaJsonSourceCache[sourceId] = false
+            return false
+        }
+
+        val detected = withContext(Dispatchers.IO) {
+            runCatching {
+                val url = "$base/api/manga?limit=1&offset=0"
+                val (code, body, _) = executeSourceJsonGet(source, url)
+                if (code !in 200..299 || !body.trimStart().startsWith("[")) return@runCatching false
+                val arr = JSONArray(body.trim())
+                if (arr.length() == 0) return@runCatching false
+                val first = arr.optJSONObject(0) ?: return@runCatching false
+                first.has("manga_genres") || first.has("terms")
+            }.getOrDefault(false)
+        }
+        apiMangaJsonSourceCache[sourceId] = detected
+        return detected
+    }
+
+    private fun executeSourceJsonGet(
+        source: HttpSource,
+        url: String,
+    ): Triple<Int, String, Int?> {
+        val base = source.baseUrl.trimEnd('/')
+        val req = Request.Builder()
+            .url(url)
+            .headers(source.headers)
+            .header("Accept", "application/json, text/plain, */*")
+            .header("Referer", "$base/")
+            .header("Sec-Fetch-Mode", "cors")
+            .header("Sec-Fetch-Dest", "empty")
+            .header("Sec-Fetch-Site", "same-origin")
+            .build()
+        source.client.newCall(req).execute().use { resp ->
+            val total = resp.header("x-total-count")?.toIntOrNull()
+            val body = resp.body.string()
+            return Triple(resp.code, body, total)
+        }
+    }
+
+    private fun toGenreSlug(name: String): String =
+        name.trim().lowercase().replace(Regex("\\s+"), "-")
+
+    private suspend fun fetchApiMangaMultiGenreIntersection(
+        source: HttpSource,
+        page: Int,
+        query: String,
+        selection: MultiGenreFilterSelection,
+    ): MangasPage {
+        val base = source.baseUrl.trimEnd('/')
+        val apiUrl = "$base/api/manga"
+        val requiredSlugs = selection.includeNames.map { toGenreSlug(it) }.distinct()
+        val requiredNormKeys = selection.includeNames.map { normalizeTermKey(it) }.toSet()
+        val excludedNormKeys = selection.excludeNames.map { normalizeTermKey(it) }.toSet()
+
+        fun buildBatchUrl(genreSlug: String, limit: Int, offset: Int): String {
+            val builder = apiUrl.toHttpUrlOrNull()!!.newBuilder()
+                .addQueryParameter("limit", limit.toString())
+                .addQueryParameter("offset", offset.toString())
+                .addQueryParameter("sort", selection.sortKey)
+                .addEncodedQueryParameter("genre", genreSlug)
+            if (query.isNotBlank()) builder.addQueryParameter("search", query.trim())
+            if (selection.statusKey.isNotBlank()) builder.addQueryParameter("status", selection.statusKey)
+            if (selection.typeKey.isNotBlank()) builder.addQueryParameter("type", selection.typeKey)
+            return builder.build().toString()
+        }
+
+        val cacheKey = buildString {
+            append(source.id)
+            append('|')
+            append(query.trim().lowercase())
+            append("|st=").append(selection.statusKey)
+            append("|tp=").append(selection.typeKey)
+            append("|so=").append(selection.sortKey)
+            append("|inc=").append(requiredSlugs.sorted().joinToString(","))
+            append("|exc=").append(excludedNormKeys.sorted().joinToString(","))
+        }
+
+        var cursor = synchronized(apiMangaCursorLock) {
+            if (page <= 1) {
+                apiMangaCursors.remove(cacheKey)
+                null
+            } else {
+                apiMangaCursors.get(cacheKey)
+            }
+        }
+
+        if (cursor == null) {
+            // Probe x-total-count for each selected tag in parallel so we always scan
+            // the rarest/smallest tag first (fast + complete intersection!).
+            val counts: List<Pair<String, Int>> = coroutineScope {
+                requiredSlugs.map { slug ->
+                    async(Dispatchers.IO) {
+                        val (code, _, total) = executeSourceJsonGet(
+                            source,
+                            buildBatchUrl(slug, limit = 1, offset = 0),
+                        )
+                        if (code !in 200..299) {
+                            throw IllegalStateException("HTTP $code saat memeriksa tag $slug")
+                        }
+                        slug to (total ?: Int.MAX_VALUE)
+                    }
+                }.awaitAll()
+            }
+
+            if (counts.any { it.second == 0 }) {
+                return MangasPage(emptyList(), false)
+            }
+
+            val anchor = counts.minByOrNull { it.second } ?: (requiredSlugs.first() to Int.MAX_VALUE)
+            cursor = ApiMangaIntersectionCursor(
+                anchorSlug = anchor.first,
+                anchorTotal = anchor.second,
+            )
+            synchronized(apiMangaCursorLock) {
+                apiMangaCursors.put(cacheKey, cursor)
+            }
+        }
+
+        val pageSize = 24
+        val batchLimit = 100
+        val maxBatchesPerPage = 8
+        var batches = 0
+
+        while (cursor.pending.size < pageSize &&
+            cursor.nextOffset < cursor.anchorTotal &&
+            batches < maxBatchesPerPage
+        ) {
+            val reqUrl = buildBatchUrl(cursor.anchorSlug, limit = batchLimit, offset = cursor.nextOffset)
+            val (code, body, total) = withContext(Dispatchers.IO) {
+                executeSourceJsonGet(source, reqUrl)
+            }
+            if (code !in 200..299 || !body.trimStart().startsWith("[")) {
+                throw IllegalStateException("HTTP $code saat menyaring gabungan tag.")
+            }
+
+            val arr = JSONArray(body.trim())
+            val batchCount = arr.length()
+            if (batchCount == 0) {
+                cursor.nextOffset = cursor.anchorTotal
+                break
+            }
+            cursor.nextOffset += batchCount
+            batches++
+
+            for (i in 0 until batchCount) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val slug = obj.optString("slug", "").trim()
+                val title = obj.optString("title", "").trim()
+                if (slug.isEmpty() || title.isEmpty()) continue
+
+                val itemNormKeys = mutableSetOf<String>()
+                val displayGenres = mutableListOf<String>()
+                val seenGenreNames = mutableSetOf<String>()
+
+                val mgArr = obj.optJSONArray("manga_genres")
+                if (mgArr != null) {
+                    for (k in 0 until mgArr.length()) {
+                        val gObj = mgArr.optJSONObject(k)?.optJSONObject("genres") ?: continue
+                        val gSlug = gObj.optString("slug", "").trim()
+                        val gName = gObj.optString("name", "").trim()
+                        if (gSlug.isNotEmpty()) itemNormKeys.add(normalizeTermKey(gSlug))
+                        if (gName.isNotEmpty()) {
+                            val nk = normalizeTermKey(gName)
+                            itemNormKeys.add(nk)
+                            if (seenGenreNames.add(nk)) displayGenres.add(gName)
+                        }
+                    }
+                }
+                val termsStr = obj.optString("terms", "")
+                if (termsStr.isNotEmpty()) {
+                    for (entry in termsStr.split(",")) {
+                        val parts = entry.split(":")
+                        if (parts.size >= 2 && parts[1].trim().equals("genre", ignoreCase = true)) {
+                            val gName = parts[0].trim()
+                            if (gName.isNotEmpty()) {
+                                val nk = normalizeTermKey(gName)
+                                itemNormKeys.add(nk)
+                                if (seenGenreNames.add(nk)) displayGenres.add(gName)
+                            }
+                        }
+                    }
+                }
+
+                // Strict AND: item MUST contain EVERY included tag and ZERO excluded tags.
+                if (!itemNormKeys.containsAll(requiredNormKeys)) continue
+                if (excludedNormKeys.isNotEmpty() && excludedNormKeys.any { it in itemNormKeys }) continue
+
+                val relUrl = "/manga/$slug/"
+                if (!cursor.seenUrls.add(relUrl)) continue
+
+                val rawCover = obj.optString("cover_url", "").trim()
+                val resolvedCover = if (rawCover.startsWith("/")) base + rawCover else rawCover
+                val rawStatus = obj.optString("status", "").trim().lowercase()
+                val parsedStatus = when (rawStatus) {
+                    "ongoing", "publishing" -> SManga.ONGOING
+                    "completed", "finished" -> SManga.COMPLETED
+                    "hiatus" -> SManga.ON_HIATUS
+                    else -> SManga.UNKNOWN
+                }
+
+                cursor.pending.addLast(
+                    SManga.create().apply {
+                        this.url = relUrl
+                        this.title = Parser.unescapeEntities(title, false).trim()
+                        this.thumbnail_url = resolvedCover.ifBlank { null }
+                        this.status = parsedStatus
+                        if (displayGenres.isNotEmpty()) {
+                            this.genre = displayGenres.joinToString(", ")
+                        }
+                    },
+                )
+            }
+
+            if (batchCount < batchLimit || (total != null && cursor.nextOffset >= total)) {
+                cursor.nextOffset = cursor.anchorTotal
+                break
+            }
+        }
+
+        val out = ArrayList<SManga>(pageSize)
+        while (out.size < pageSize && cursor.pending.isNotEmpty()) {
+            out.add(cursor.pending.removeFirst())
+        }
+        val hasNext = cursor.pending.isNotEmpty() || cursor.nextOffset < cursor.anchorTotal
+        return MangasPage(out, hasNext)
+    }
+
+    /**
+     * Generic strict-AND guard for any source whose search list items already carry
+     * populated genre tags: if the remote server unexpectedly returned an OR union
+     * (items missing one or more selected tags while using the same tag vocabulary),
+     * narrow the page to true intersection matches.
+     */
+    private fun enforceStrictMultiTagAndIfPopulated(
+        page: MangasPage,
+        selection: MultiGenreFilterSelection,
+    ): MangasPage {
+        if (page.mangas.isEmpty() || selection.includeNames.size < 2) return page
+
+        val requiredKeys = selection.includeNames.map { normalizeTermKey(it) }.filter { it.isNotEmpty() }.toSet()
+        if (requiredKeys.size < 2) return page
+
+        val itemTagSets = page.mangas.map { manga ->
+            manga.getGenres().orEmpty()
+                .map { normalizeTermKey(it) }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }
+        val populatedCount = itemTagSets.count { it.isNotEmpty() }
+        if (populatedCount * 2 < page.mangas.size) {
+            // Source doesn't include genres on browse cards -> trust remote result.
+            return page
+        }
+
+        // Verify the source uses the same tag vocabulary on cards before filtering,
+        // so label aliases (e.g. filter "Sci-Fi" vs card "Science Fiction") never cause false empties.
+        val observedVocab = HashSet<String>()
+        for (set in itemTagSets) observedVocab.addAll(set)
+        val recognizedCount = requiredKeys.count { it in observedVocab }
+        if (recognizedCount < 2) return page
+
+        val excludedKeys = selection.excludeNames.map { normalizeTermKey(it) }.filter { it.isNotEmpty() }.toSet()
+        val filtered = ArrayList<SManga>(page.mangas.size)
+        for (i in page.mangas.indices) {
+            val tags = itemTagSets[i]
+            if (tags.isEmpty()) continue
+            if (!tags.containsAll(requiredKeys)) continue
+            if (excludedKeys.isNotEmpty() && excludedKeys.any { it in tags }) continue
+            filtered.add(page.mangas[i])
+        }
+        return MangasPage(filtered, page.hasNextPage)
     }
 
     private fun applyFilterChanges(

@@ -19,6 +19,7 @@ import '../../extensions/engines/local_source.dart';
 import '../../extensions/engines/native_mihon_source.dart';
 import '../../extensions/manga_source.dart';
 import '../../models/chapter.dart';
+import '../../models/custom_tag.dart';
 import '../../models/enums.dart';
 import '../../models/manga.dart';
 import '../../models/page_item.dart';
@@ -26,6 +27,7 @@ import '../../services/webview_platform_service.dart';
 import '../../providers/app_providers.dart';
 import '../browse/source_browse_screen.dart';
 import '../library/widgets/manga_card.dart';
+import '../more/secret_lab_screen.dart';
 import '../reader/reader_screen.dart';
 import 'manga_sources_screen.dart';
 import '../../core/l10n/app_language.dart';
@@ -1731,6 +1733,16 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                               ),
                             ),
                           ],
+
+                          // Hidden Custom Tags & AI Vision controls (ONLY rendered
+                          // when unlocked via the secret settings search code).
+                          if (ref.watch(
+                                settingsProvider.select(
+                                  (s) => s.value?.secretLabEnabled,
+                                ),
+                              ) ==
+                              true)
+                            _buildSecretCustomTagsSection(context),
                         ],
                       ),
                     ),
@@ -1741,6 +1753,171 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildSecretCustomTagsSection(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final allTags = ref.watch(customTagsProvider).value ?? const <CustomTag>[];
+    final tagMap =
+        ref.watch(mangaCustomTagMapProvider).value ?? const <String, Set<int>>{};
+    final assignedIds = tagMap[_manga.id] ?? const <int>{};
+    final assignedTags =
+        allTags.where((t) => assignedIds.contains(t.id)).toList();
+    final hasKeywordRules = allTags.any((t) => t.hasKeywordRules);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 12, 4, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Divider(height: 14),
+          Row(
+            children: [
+              Icon(Icons.science_outlined, size: 15, color: cs.primary),
+              const SizedBox(width: 6),
+              Text(
+                tr('Tag Custom', 'Custom Tags'),
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: cs.primary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final tag in assignedTags)
+                Material(
+                  color: Color(tag.colorValue).withValues(alpha: 0.22),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                    side: BorderSide(
+                      color: Color(tag.colorValue).withValues(alpha: 0.65),
+                    ),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(9),
+                    onTap: () => _editCustomTags(assignedIds),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 9,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              color: Color(tag.colorValue),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            tag.name,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.add_rounded, size: 16),
+                label: Text(
+                  tr('Atur Tag', 'Edit tags'),
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onPressed: () => _editCustomTags(assignedIds),
+              ),
+              if (hasKeywordRules)
+                ActionChip(
+                  avatar: const Icon(Icons.auto_fix_high_rounded, size: 15),
+                  label: Text(
+                    tr('Auto Kata Kunci', 'Auto keywords'),
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onPressed: () => _runKeywordAutoTag(allTags),
+                ),
+              ActionChip(
+                avatar: const Icon(Icons.image_search_rounded, size: 15),
+                label: Text(
+                  tr('Pindai AI', 'AI scan'),
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onPressed: () => runSingleMangaAiVisionScanDialog(
+                  context,
+                  ref,
+                  manga: _manga,
+                  chapters: _chapters,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editCustomTags(Set<int> currentIds) async {
+    final picked = await showAssignCustomTagsDialog(
+      context,
+      ref,
+      title: tr('Tag Custom • ${_manga.title}', 'Custom Tags • ${_manga.title}'),
+      initialTagIds: currentIds,
+    );
+    if (picked == null || !mounted) return;
+    final db = ref.read(databaseProvider);
+    await db.upsertManga(_manga);
+    await db.setCustomTagsForManga(_manga.id, picked);
+    ref.invalidate(mangaCustomTagMapProvider);
+  }
+
+  Future<void> _runKeywordAutoTag(List<CustomTag> allTags) async {
+    final matched = CustomTagMatcher.matchingTagsForManga(allTags, _manga);
+    if (matched.isEmpty) {
+      showAppSnackBar(
+        context,
+        tr(
+          'Tidak ada aturan kata kunci yang cocok pada judul/sinopsis/tag komik ini.',
+          'No keyword rules matched this comic\'s title, synopsis, or tags.',
+        ),
+      );
+      return;
+    }
+    final db = ref.read(databaseProvider);
+    await db.upsertManga(_manga);
+    await db.addCustomTagsToManga(
+      _manga.id,
+      {for (final t in matched) t.id: ''},
+      assignedBy: 'keyword',
+    );
+    ref.invalidate(mangaCustomTagMapProvider);
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      tr(
+        'Tag cocok: ${matched.map((t) => t.name).join(', ')}',
+        'Matched tags: ${matched.map((t) => t.name).join(', ')}',
+      ),
     );
   }
 

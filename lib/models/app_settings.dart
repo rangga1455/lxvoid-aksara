@@ -62,6 +62,11 @@ class AppSettings {
     this.webtoonTapScroll = false,
     this.recentGlobalSearches = const [],
     this.recentSourceSearches = const [],
+    this.secretLabEnabled = false,
+    this.aiVisionBaseUrl = '',
+    this.aiVisionApiKey = '',
+    this.aiVisionModel = '',
+    this.aiVisionSamplePages = 6,
   });
 
   /// Warm amber tint used as the default blue-light filter colour.
@@ -181,6 +186,22 @@ class AppSettings {
   /// Recent queries submitted inside Source Browse (newest first, up to 10).
   final List<String> recentSourceSearches;
 
+  /// Hidden lab features (custom tags & AI Vision scanner). Always `false` by
+  /// default and excluded from portable backups.
+  final bool secretLabEnabled;
+
+  /// OpenAI-compatible Vision endpoint URL (e.g. Ollama/LM Studio on PC or OpenRouter).
+  final String aiVisionBaseUrl;
+
+  /// Optional bearer API key (leave blank for local Ollama / LM Studio).
+  final String aiVisionApiKey;
+
+  /// Vision model identifier (e.g. `qwen2.5vl:7b`).
+  final String aiVisionModel;
+
+  /// Number of evenly-spaced sample pages sent per comic scan (3–12).
+  final int aiVisionSamplePages;
+
   /// Inserts [query] at the head of [current], deduplicating case-insensitively
   /// and trimming to [maxItems].
   static List<String> pushRecentSearch(
@@ -261,6 +282,11 @@ class AppSettings {
     bool? webtoonTapScroll,
     List<String>? recentGlobalSearches,
     List<String>? recentSourceSearches,
+    bool? secretLabEnabled,
+    String? aiVisionBaseUrl,
+    String? aiVisionApiKey,
+    String? aiVisionModel,
+    int? aiVisionSamplePages,
   }) {
     return AppSettings(
       themeOption: themeOption ?? this.themeOption,
@@ -341,6 +367,12 @@ class AppSettings {
       recentSourceSearches: recentSourceSearches != null
           ? List.unmodifiable(recentSourceSearches)
           : this.recentSourceSearches,
+      secretLabEnabled: secretLabEnabled ?? this.secretLabEnabled,
+      aiVisionBaseUrl: aiVisionBaseUrl ?? this.aiVisionBaseUrl,
+      aiVisionApiKey: aiVisionApiKey ?? this.aiVisionApiKey,
+      aiVisionModel: aiVisionModel ?? this.aiVisionModel,
+      aiVisionSamplePages:
+          (aiVisionSamplePages ?? this.aiVisionSamplePages).clamp(3, 12),
     );
   }
 
@@ -401,6 +433,11 @@ class AppSettings {
     'webtoon_tap_scroll': webtoonTapScroll ? '1' : '0',
     'recent_global_searches': jsonEncode(recentGlobalSearches),
     'recent_source_searches': jsonEncode(recentSourceSearches),
+    'secret_lab_enabled': secretLabEnabled ? '1' : '0',
+    'ai_vision_base_url': aiVisionBaseUrl,
+    'ai_vision_api_key': aiVisionApiKey,
+    'ai_vision_model': aiVisionModel,
+    'ai_vision_sample_pages': aiVisionSamplePages.toString(),
   };
 
   factory AppSettings.fromKeyValues(Map<String, String> map) {
@@ -482,6 +519,13 @@ class AppSettings {
       webtoonTapScroll: map['webtoon_tap_scroll'] == '1',
       recentGlobalSearches: _decodeStringList(map['recent_global_searches']),
       recentSourceSearches: _decodeStringList(map['recent_source_searches']),
+      secretLabEnabled: map['secret_lab_enabled'] == '1',
+      aiVisionBaseUrl: map['ai_vision_base_url'] ?? '',
+      aiVisionApiKey: map['ai_vision_api_key'] ?? '',
+      aiVisionModel: map['ai_vision_model'] ?? '',
+      aiVisionSamplePages:
+          (int.tryParse(map['ai_vision_sample_pages'] ?? '6') ?? 6)
+              .clamp(3, 12),
     );
   }
 

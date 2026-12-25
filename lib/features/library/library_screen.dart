@@ -9,10 +9,12 @@ import '../../core/widgets/empty_state.dart';
 import '../../models/app_settings.dart';
 import '../../models/category.dart';
 import '../../models/chapter.dart';
+import '../../models/custom_tag.dart';
 import '../../models/enums.dart';
 import '../../models/manga.dart';
 import '../../providers/app_providers.dart';
 import '../detail/manga_detail_screen.dart';
+import '../more/secret_lab_screen.dart';
 import 'widgets/manga_card.dart';
 import '../../core/l10n/app_language.dart';
 
@@ -52,6 +54,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   bool _filterDownloaded = false;
   bool _filterCompleted = false;
   bool _filterStarted = false;
+  final Set<int> _includedCustomTagIds = {};
+  final Set<int> _excludedCustomTagIds = {};
   int _selectedCategoryIndex = 0;
 
   // ==================== MULTI-SELECT ====================
@@ -62,11 +66,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   bool get _selectionMode => _selectMode || _selectedIds.isNotEmpty;
 
-  int get _activeFilterCount =>
+  int _activeFilterCountFor({required bool labUnlocked}) =>
       (_filterUnread ? 1 : 0) +
       (_filterDownloaded ? 1 : 0) +
       (_filterCompleted ? 1 : 0) +
-      (_filterStarted ? 1 : 0);
+      (_filterStarted ? 1 : 0) +
+      (labUnlocked
+          ? _includedCustomTagIds.length + _excludedCustomTagIds.length
+          : 0);
+
+  int get _activeFilterCount => _activeFilterCountFor(
+        labUnlocked:
+            ref.read(settingsProvider).value?.secretLabEnabled == true,
+      );
 
   void _resetFilters() {
     setState(() {
@@ -74,6 +86,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       _filterDownloaded = false;
       _filterCompleted = false;
       _filterStarted = false;
+      _includedCustomTagIds.clear();
+      _excludedCustomTagIds.clear();
     });
   }
 
@@ -134,6 +148,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     final categoriesAsync = ref.watch(categoriesProvider);
     final settings = ref.watch(settingsProvider).value ?? const AppSettings();
     final updateProgress = ref.watch(libraryUpdateProvider);
+    final labUnlocked = settings.secretLabEnabled;
+    final mangaCustomTagMap = labUnlocked
+        ? (ref.watch(mangaCustomTagMapProvider).value ??
+            const <String, Set<int>>{})
+        : const <String, Set<int>>{};
+    final activeFilterCount = _activeFilterCountFor(labUnlocked: labUnlocked);
 
     final categories = categoriesAsync.value ??
         const [MangaCategory(id: 1, name: 'Default', sortOrder: 0, isDefault: true)];
@@ -181,8 +201,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           IconButton(
             tooltip: tr('Filter, Sortir & Tampilan', 'Filter, sort & display'),
             icon: Badge(
-              isLabelVisible: _activeFilterCount > 0,
-              label: Text('$_activeFilterCount'),
+              isLabelVisible: activeFilterCount > 0,
+              label: Text('$activeFilterCount'),
               child: const Icon(Icons.filter_list),
             ),
             onPressed: () => _showFilterSortSheet(context, settings),
@@ -267,7 +287,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                 },
               ),
             ),
-          if (_activeFilterCount > 0 && MediaQuery.sizeOf(context).width >= 600)
+          if (activeFilterCount > 0 && MediaQuery.sizeOf(context).width >= 600)
             SizedBox(
               height: 38,
               child: ListView(
@@ -334,6 +354,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   allManga,
                   categoryId: activeCategory?.id,
                   settings: settings,
+                  mangaCustomTagMap: mangaCustomTagMap,
                 );
                 _visibleManga = filtered;
                 // Drop selections that vanished (removed from Library)
@@ -364,8 +385,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     List<Manga> items, {
     required int? categoryId,
     required AppSettings settings,
+    Map<String, Set<int>> mangaCustomTagMap = const {},
   }) {
     final q = _searchQuery.trim().toLowerCase();
+    final useCustomTags = settings.secretLabEnabled &&
+        (_includedCustomTagIds.isNotEmpty || _excludedCustomTagIds.isNotEmpty);
     final filtered = items.where((m) {
       if (categoryId != null && !m.categoryIds.contains(categoryId)) {
         return false;
@@ -379,6 +403,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       if (_filterDownloaded && m.downloadedCount <= 0) return false;
       if (_filterCompleted && m.status != MangaStatus.completed) return false;
       if (_filterStarted && m.lastReadAt <= 0) return false;
+      if (useCustomTags) {
+        final tags = mangaCustomTagMap[m.id] ?? const <int>{};
+        // Strict AND intersection for included custom tags.
+        if (_includedCustomTagIds.isNotEmpty &&
+            !tags.containsAll(_includedCustomTagIds)) {
+          return false;
+        }
+        if (_excludedCustomTagIds.isNotEmpty &&
+            _excludedCustomTagIds.any(tags.contains)) {
+          return false;
+        }
+      }
       return true;
     }).toList();
 
@@ -530,6 +566,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget _buildBatchActionBar(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final enabled = _selectedIds.isNotEmpty && !_batchBusy;
+    final labUnlocked =
+        ref.watch(settingsProvider).value?.secretLabEnabled == true;
 
     Widget action(IconData icon, String label, VoidCallback onPressed) {
       return Expanded(
@@ -579,6 +617,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
             Row(
               children: [
                 action(Icons.label_outline_rounded, tr('Kategori', 'Category'), _batchMoveCategory),
+                if (labUnlocked)
+                  action(Icons.sell_outlined, tr('Tag', 'Tags'), _batchEditCustomTags),
+                if (labUnlocked)
+                  action(Icons.image_search_rounded, 'AI', _batchAiVisionScan),
                 action(Icons.done_all_rounded, tr('Tandai Dibaca', 'Mark read'),
                     () => _batchMarkRead(true)),
                 action(Icons.remove_done_rounded, tr('Belum Dibaca', 'Unread'),
@@ -642,6 +684,40 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
               picked.toList(),
             );
         return tr('Kategori ${selected.length} judul diperbarui', 'Category updated for ${selected.length} titles');
+      });
+
+  Future<void> _batchEditCustomTags() => _runBatch((selected) async {
+        final tagMap = await ref.read(mangaCustomTagMapProvider.future);
+        if (!mounted) return null;
+        final common = selected
+            .map((m) => tagMap[m.id] ?? const <int>{})
+            .reduce((a, b) => a.intersection(b));
+        final picked = await showAssignCustomTagsDialog(
+          context,
+          ref,
+          title: tr(
+            'Tag Custom (${selected.length} judul)',
+            'Custom Tags (${selected.length} titles)',
+          ),
+          initialTagIds: common,
+        );
+        if (picked == null) return null;
+        final toAdd = picked.difference(common);
+        final toRemove = common.difference(picked);
+        await ref.read(databaseProvider).applyCustomTagsToMangas(
+              selected.map((m) => m.id).toList(),
+              addTagIds: toAdd,
+              removeTagIds: toRemove,
+            );
+        ref.invalidate(mangaCustomTagMapProvider);
+        return tr(
+          'Tag Custom diperbarui untuk ${selected.length} judul',
+          'Custom tags updated for ${selected.length} titles',
+        );
+      });
+
+  Future<void> _batchAiVisionScan() => _runBatch((selected) async {
+        return runBatchAiVisionScanDialog(context, ref, comics: selected);
       });
 
   Future<void> _batchMarkRead(bool isRead) => _runBatch((selected) async {
@@ -831,6 +907,102 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ),
                       ],
                     ),
+                    if (settings.secretLabEnabled) ...[
+                      const SizedBox(height: 16),
+                      Builder(
+                        builder: (ctx) {
+                          final customTags =
+                              ref.watch(customTagsProvider).value ??
+                                  const <CustomTag>[];
+                          final cs = Theme.of(ctx).colorScheme;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                tr(
+                                  'Tag Custom (1× sertakan AND, 2× kecualikan)',
+                                  'Custom Tags (1× include AND, 2× exclude)',
+                                ),
+                                style: Theme.of(ctx).textTheme.titleSmall,
+                              ),
+                              const SizedBox(height: 6),
+                              if (customTags.isEmpty)
+                                Text(
+                                  tr(
+                                    'Belum ada Tag Custom. Buat di Pengaturan → Tag Custom & Lab.',
+                                    'No custom tags yet. Create them in Settings → Custom Tags & Lab.',
+                                  ),
+                                  style: Theme.of(ctx)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(color: cs.onSurfaceVariant),
+                                )
+                              else
+                                Wrap(
+                                  spacing: 8,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (final tag in customTags)
+                                      FilterChip(
+                                        showCheckmark: false,
+                                        avatar: _includedCustomTagIds
+                                                .contains(tag.id)
+                                            ? Icon(
+                                                Icons.check_rounded,
+                                                size: 15,
+                                                color: cs.onPrimaryContainer,
+                                              )
+                                            : _excludedCustomTagIds
+                                                    .contains(tag.id)
+                                                ? Icon(
+                                                    Icons.close_rounded,
+                                                    size: 15,
+                                                    color: cs.onErrorContainer,
+                                                  )
+                                                : Container(
+                                                    width: 9,
+                                                    height: 9,
+                                                    decoration: BoxDecoration(
+                                                      color: Color(
+                                                        tag.colorValue,
+                                                      ),
+                                                      shape: BoxShape.circle,
+                                                    ),
+                                                  ),
+                                        label: Text(tag.name),
+                                        selected: _includedCustomTagIds
+                                                .contains(tag.id) ||
+                                            _excludedCustomTagIds
+                                                .contains(tag.id),
+                                        selectedColor: _excludedCustomTagIds
+                                                .contains(tag.id)
+                                            ? cs.errorContainer
+                                            : cs.primaryContainer,
+                                        onSelected: (_) {
+                                          setState(() {
+                                            if (_includedCustomTagIds
+                                                .contains(tag.id)) {
+                                              _includedCustomTagIds
+                                                  .remove(tag.id);
+                                              _excludedCustomTagIds.add(tag.id);
+                                            } else if (_excludedCustomTagIds
+                                                .contains(tag.id)) {
+                                              _excludedCustomTagIds
+                                                  .remove(tag.id);
+                                            } else {
+                                              _includedCustomTagIds.add(tag.id);
+                                            }
+                                          });
+                                          setSheetState(() {});
+                                        },
+                                      ),
+                                  ],
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                     const SizedBox(height: 16),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,

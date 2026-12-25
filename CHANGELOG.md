@@ -2,6 +2,12 @@
 
 Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
 
+## v1.3.3 — 2026-12-25
+
+### Perbaikan
+- Perbaiki **filter multi-tag & multi-genre** pada beberapa sumber agar menampilkan hasil gabungan (**AND**) yang memiliki seluruh tag terpilih, bukan hasil terpisah (**OR**).
+- Tambah penyaringan irisan tag otomatis dan penelusuran halaman lanjutan di mesin ekstensi Android maupun daftar sumber agar pencarian multi-tag tetap akurat dan tidak terlihat kosong.
+
 ## v1.3.2 — 2026-12-21
 
 ### Perbaikan

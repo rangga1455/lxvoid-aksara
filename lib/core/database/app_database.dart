@@ -8,6 +8,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../../models/app_settings.dart';
 import '../../models/category.dart';
 import '../../models/chapter.dart';
+import '../../models/custom_tag.dart';
 import '../../models/enums.dart';
 import '../../models/extension_models.dart';
 import '../../models/history_entry.dart';
@@ -47,7 +48,7 @@ class AppDatabase {
 
     return openDatabase(
       dbPath,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -68,7 +69,7 @@ class AppDatabase {
     _opening = null;
     _db = await openDatabase(
       inMemoryDatabasePath,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -90,6 +91,37 @@ class AppDatabase {
         );
       } catch (_) {}
     }
+    if (oldVersion < 3) {
+      await _createCustomTagTables(db);
+    }
+  }
+
+  Future<void> _createCustomTagTables(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS custom_tags (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        color_value INTEGER NOT NULL DEFAULT 4286336255,
+        keywords_json TEXT NOT NULL DEFAULT '[]',
+        ai_prompt TEXT NOT NULL DEFAULT '',
+        created_at INTEGER NOT NULL DEFAULT 0
+      )
+    ''');
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS manga_custom_tags (
+        manga_id TEXT NOT NULL,
+        tag_id INTEGER NOT NULL,
+        assigned_by TEXT NOT NULL DEFAULT 'manual',
+        note TEXT NOT NULL DEFAULT '',
+        assigned_at INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (manga_id, tag_id),
+        FOREIGN KEY (manga_id) REFERENCES manga(id) ON DELETE CASCADE,
+        FOREIGN KEY (tag_id) REFERENCES custom_tags(id) ON DELETE CASCADE
+      )
+    ''');
+    await db.execute(
+      'CREATE INDEX IF NOT EXISTS idx_manga_custom_tags_tag_id ON manga_custom_tags(tag_id)',
+    );
   }
 
   Future<void> close() async {
@@ -209,6 +241,8 @@ class AppDatabase {
         value TEXT NOT NULL
       )
     ''');
+
+    await _createCustomTagTables(db);
 
     await db.execute(
       'CREATE INDEX idx_chapters_manga_id ON chapters(manga_id)',
@@ -1260,6 +1294,216 @@ class AppDatabase {
     await db.delete('installed_extensions', where: 'id = ?', whereArgs: [id]);
   }
 
+  // ==================== CUSTOM TAGS (LOCAL / LAB) ====================
+
+  Future<List<CustomTag>> getCustomTags() async {
+    final db = await database;
+    final rows = await db.query('custom_tags', orderBy: 'name COLLATE NOCASE ASC');
+    return rows.map(CustomTag.fromDbMap).toList();
+  }
+
+  Future<CustomTag> upsertCustomTag(CustomTag tag) async {
+    final db = await database;
+    final trimmedName = tag.name.trim();
+    if (trimmedName.isEmpty) {
+      throw ArgumentError('Custom tag name cannot be empty');
+    }
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final payload = {
+      'name': trimmedName,
+      'color_value': tag.colorValue,
+      'keywords_json': jsonEncode(tag.keywords),
+      'ai_prompt': tag.aiPrompt.trim(),
+      'created_at': tag.createdAt > 0 ? tag.createdAt : now,
+    };
+
+    if (tag.id > 0) {
+      final updated = await db.update(
+        'custom_tags',
+        payload,
+        where: 'id = ?',
+        whereArgs: [tag.id],
+      );
+      if (updated > 0) {
+        return tag.copyWith(
+          name: trimmedName,
+          aiPrompt: tag.aiPrompt.trim(),
+          createdAt: payload['created_at'] as int,
+        );
+      }
+    }
+
+    final existing = await db.query(
+      'custom_tags',
+      where: 'LOWER(name) = LOWER(?)',
+      whereArgs: [trimmedName],
+      limit: 1,
+    );
+    if (existing.isNotEmpty) {
+      final existingId = (existing.first['id'] as num).toInt();
+      await db.update(
+        'custom_tags',
+        payload,
+        where: 'id = ?',
+        whereArgs: [existingId],
+      );
+      return tag.copyWith(
+        id: existingId,
+        name: trimmedName,
+        aiPrompt: tag.aiPrompt.trim(),
+        createdAt: payload['created_at'] as int,
+      );
+    }
+
+    final insertedId = await db.insert('custom_tags', payload);
+    return tag.copyWith(
+      id: insertedId,
+      name: trimmedName,
+      aiPrompt: tag.aiPrompt.trim(),
+      createdAt: payload['created_at'] as int,
+    );
+  }
+
+  Future<void> deleteCustomTag(int tagId) async {
+    final db = await database;
+    await db.delete('custom_tags', where: 'id = ?', whereArgs: [tagId]);
+  }
+
+  Future<Set<int>> getCustomTagIdsForManga(String mangaId) async {
+    final db = await database;
+    final rows = await db.query(
+      'manga_custom_tags',
+      columns: ['tag_id'],
+      where: 'manga_id = ?',
+      whereArgs: [mangaId],
+    );
+    return rows.map((r) => (r['tag_id'] as num).toInt()).toSet();
+  }
+
+  Future<Map<String, Set<int>>> getAllMangaCustomTagMap() async {
+    final db = await database;
+    final rows = await db.query(
+      'manga_custom_tags',
+      columns: ['manga_id', 'tag_id'],
+    );
+    final map = <String, Set<int>>{};
+    for (final row in rows) {
+      final mid = (row['manga_id'] ?? '').toString();
+      final tid = (row['tag_id'] as num?)?.toInt();
+      if (mid.isNotEmpty && tid != null) {
+        map.putIfAbsent(mid, () => <int>{}).add(tid);
+      }
+    }
+    return map;
+  }
+
+  Future<void> setCustomTagsForManga(
+    String mangaId,
+    Set<int> tagIds, {
+    String assignedBy = 'manual',
+  }) async {
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      await txn.delete(
+        'manga_custom_tags',
+        where: 'manga_id = ?',
+        whereArgs: [mangaId],
+      );
+      for (final tagId in tagIds) {
+        await txn.insert(
+          'manga_custom_tags',
+          {
+            'manga_id': mangaId,
+            'tag_id': tagId,
+            'assigned_by': assignedBy,
+            'note': '',
+            'assigned_at': now,
+          },
+          conflictAlgorithm: ConflictAlgorithm.ignore,
+        );
+      }
+    });
+  }
+
+  Future<int> addCustomTagsToManga(
+    String mangaId,
+    Map<int, String> tagIdToReason, {
+    required String assignedBy,
+  }) async {
+    if (tagIdToReason.isEmpty) return 0;
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    var added = 0;
+    await db.transaction((txn) async {
+      for (final entry in tagIdToReason.entries) {
+        final existing = await txn.query(
+          'manga_custom_tags',
+          columns: ['tag_id'],
+          where: 'manga_id = ? AND tag_id = ?',
+          whereArgs: [mangaId, entry.key],
+          limit: 1,
+        );
+        if (existing.isEmpty) {
+          await txn.insert(
+            'manga_custom_tags',
+            {
+              'manga_id': mangaId,
+              'tag_id': entry.key,
+              'assigned_by': assignedBy,
+              'note': entry.value,
+              'assigned_at': now,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+          added++;
+        } else if (entry.value.isNotEmpty) {
+          await txn.update(
+            'manga_custom_tags',
+            {'note': entry.value, 'assigned_at': now},
+            where: 'manga_id = ? AND tag_id = ?',
+            whereArgs: [mangaId, entry.key],
+          );
+        }
+      }
+    });
+    return added;
+  }
+
+  Future<void> applyCustomTagsToMangas(
+    List<String> mangaIds, {
+    Set<int> addTagIds = const {},
+    Set<int> removeTagIds = const {},
+  }) async {
+    if (mangaIds.isEmpty || (addTagIds.isEmpty && removeTagIds.isEmpty)) return;
+    final db = await database;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      for (final mangaId in mangaIds) {
+        for (final tid in removeTagIds) {
+          await txn.delete(
+            'manga_custom_tags',
+            where: 'manga_id = ? AND tag_id = ?',
+            whereArgs: [mangaId, tid],
+          );
+        }
+        for (final tid in addTagIds) {
+          await txn.insert(
+            'manga_custom_tags',
+            {
+              'manga_id': mangaId,
+              'tag_id': tid,
+              'assigned_by': 'manual',
+              'note': '',
+              'assigned_at': now,
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore,
+          );
+        }
+      }
+    });
+  }
+
   // ==================== BACKUP & RESTORE ====================
 
   static const Set<String> _sensitiveSettingKeys = {
@@ -1269,10 +1513,29 @@ class AppDatabase {
     'download_path',
     'local_source_path',
     'sync_folder_path',
+    'secret_lab_enabled',
+    'ai_vision_base_url',
+    'ai_vision_api_key',
+    'ai_vision_model',
   };
 
   static const Map<String, Set<String>> _allowedBackupColumns = {
     'categories': {'id', 'name', 'sort_order', 'is_default'},
+    'custom_tags': {
+      'id',
+      'name',
+      'color_value',
+      'keywords_json',
+      'ai_prompt',
+      'created_at',
+    },
+    'manga_custom_tags': {
+      'manga_id',
+      'tag_id',
+      'assigned_by',
+      'note',
+      'assigned_at',
+    },
     'extension_repos': {'id', 'name', 'url', 'added_at', 'last_fetched_at', 'is_builtin'},
     'installed_extensions': {
       'id',
@@ -1352,8 +1615,14 @@ class AppDatabase {
       'app': AppConstants.appName,
       'exportedAt': DateTime.now().toIso8601String(),
       'categories': await db.query('categories'),
+      'custom_tags': await db.query('custom_tags'),
       'manga': await db.query('manga', where: 'in_library = 1'),
       'manga_categories': await db.query('manga_categories'),
+      'manga_custom_tags': await db.rawQuery('''
+        SELECT mct.* FROM manga_custom_tags mct
+        INNER JOIN manga m ON m.id = mct.manga_id
+        WHERE m.in_library = 1
+      '''),
       'chapters': safeChapters,
       'history': await db.query('history'),
       'extension_repos': await db.query('extension_repos'),
@@ -1479,6 +1748,72 @@ class AppDatabase {
       }
 
       await restoreTable('categories', data['categories'] as List?);
+      // Restore custom_tags safely without triggering UNIQUE(name) failures or
+      // CASCADE deletes on manga_custom_tags, mapping old backup tag IDs to
+      // live tag IDs so manga_custom_tags links always stay valid.
+      final remappedTagIds = <int, int>{};
+      final rawCustomTags = data['custom_tags'] as List?;
+      if (rawCustomTags != null) {
+        for (final item in rawCustomTags) {
+          if (item is! Map) continue;
+          final name = (item['name'] ?? '').toString().trim();
+          if (name.isEmpty) continue;
+          final backupId = (item['id'] as num?)?.toInt();
+          final colorVal = (item['color_value'] as num?)?.toInt() ??
+              CustomTag.defaultColorValue;
+          final kwJson = (item['keywords_json'] ?? '[]').toString();
+          final aiPrompt = (item['ai_prompt'] ?? '').toString();
+          final createdAt = (item['created_at'] as num?)?.toInt() ??
+              DateTime.now().millisecondsSinceEpoch;
+          final payload = <String, Object?>{
+            'name': name,
+            'color_value': colorVal,
+            'keywords_json': kwJson,
+            'ai_prompt': aiPrompt,
+            'created_at': createdAt,
+          };
+
+          final byName = await txn.query(
+            'custom_tags',
+            columns: ['id'],
+            where: 'LOWER(name) = LOWER(?)',
+            whereArgs: [name],
+            limit: 1,
+          );
+          if (byName.isNotEmpty) {
+            final liveId = (byName.first['id'] as num).toInt();
+            await txn.update(
+              'custom_tags',
+              payload,
+              where: 'id = ?',
+              whereArgs: [liveId],
+            );
+            if (backupId != null) remappedTagIds[backupId] = liveId;
+          } else {
+            final rowToInsert = Map<String, Object?>.from(payload);
+            if (backupId != null) {
+              final byId = await txn.query(
+                'custom_tags',
+                columns: ['id'],
+                where: 'id = ?',
+                whereArgs: [backupId],
+                limit: 1,
+              );
+              if (byId.isEmpty) {
+                rowToInsert['id'] = backupId;
+              }
+            }
+            final liveId = await txn.insert(
+              'custom_tags',
+              rowToInsert,
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+            if (backupId != null && liveId > 0) {
+              remappedTagIds[backupId] = liveId;
+            }
+          }
+        }
+      }
       await restoreTable(
         'extension_repos',
         data['extension_repos'] as List?,
@@ -1513,6 +1848,31 @@ class AppDatabase {
         upsertConflictColumn: 'id',
       );
       await restoreTable('manga_categories', data['manga_categories'] as List?);
+      final rawMangaTags = data['manga_custom_tags'] as List?;
+      if (rawMangaTags != null) {
+        for (final item in rawMangaTags) {
+          if (item is! Map) continue;
+          final mangaId = (item['manga_id'] ?? '').toString().trim();
+          final rawTagId = (item['tag_id'] as num?)?.toInt();
+          if (mangaId.isEmpty || rawTagId == null) continue;
+          final liveTagId = remappedTagIds[rawTagId] ?? rawTagId;
+          try {
+            await txn.insert(
+              'manga_custom_tags',
+              {
+                'manga_id': mangaId,
+                'tag_id': liveTagId,
+                'assigned_by': (item['assigned_by'] ?? 'manual').toString(),
+                'note': (item['note'] ?? '').toString(),
+                'assigned_at': (item['assigned_at'] as num?)?.toInt() ?? 0,
+              },
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+          } catch (_) {
+            // Skip orphan rows if manga or tag doesn't exist.
+          }
+        }
+      }
       await restoreTable(
         'chapters',
         data['chapters'] as List?,

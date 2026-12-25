@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/constants.dart';
+import '../../core/widgets/app_snackbar.dart';
+import '../../models/custom_tag.dart';
 import 'settings_subpages.dart';
 import '../../core/l10n/app_language.dart';
 import '../../providers/app_providers.dart';
@@ -17,6 +19,7 @@ enum SettingsCategory {
   security,
   advanced,
   about,
+  lab,
 }
 
 class _SettingsCategoryMeta {
@@ -109,6 +112,18 @@ List<_SettingsCategoryMeta> get _kSettingsCategories => [
     subtitle: '${AppConstants.appName} Stable v${AppConstants.appVersion}',
   ),
 ];
+
+_SettingsCategoryMeta get _kLabCategoryMeta => _SettingsCategoryMeta(
+      category: SettingsCategory.lab,
+      icon: Icons.science_outlined,
+      title: tr('Tag Custom & Lab', 'Custom Tags & Lab'),
+      subtitle: tr('Tag pribadi, aturan kata kunci & pindai AI Vision', 'Custom tags, keyword rules & AI Vision scanner'),
+    );
+
+List<_SettingsCategoryMeta> _visibleCategories(bool labUnlocked) => [
+      ..._kSettingsCategories,
+      if (labUnlocked) _kLabCategoryMeta,
+    ];
 
 List<_SettingsSearchItem> get _kSearchIndex => [
   _SettingsSearchItem(
@@ -267,8 +282,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Rebuild in place when the app language changes from inside Settings.
+    // Rebuild in place when the app language or hidden lab mode changes.
     ref.watch(settingsProvider.select((s) => s.value?.appLanguage));
+    final labUnlocked =
+        ref.watch(settingsProvider.select((s) => s.value?.secretLabEnabled)) ==
+            true;
+    if (!labUnlocked && _selectedCategory == SettingsCategory.lab) {
+      _selectedCategory = SettingsCategory.appearance;
+    }
     final isWide = MediaQuery.sizeOf(context).width >= 860;
 
     return Scaffold(
@@ -276,12 +297,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         title: _searching
             ? TextField(
                 autofocus: true,
+                textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   hintText: tr('Cari pengaturan (mis. DoH, PIN, RAM, Tema)...', 'Search settings (e.g. DoH, PIN, RAM, theme)...'),
                   border: InputBorder.none,
                   filled: false,
                 ),
                 onChanged: (v) => setState(() => _searchQuery = v),
+                onSubmitted: (v) => _handleSearchSubmit(
+                  context,
+                  v,
+                  labUnlocked: labUnlocked,
+                  isWide: isWide,
+                ),
               )
             : Text(tr('Pengaturan', 'Settings')),
         actions: [
@@ -298,23 +326,52 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         ],
       ),
       body: _searching && _searchQuery.trim().isNotEmpty
-          ? _buildSearchResults(context, isWide)
+          ? _buildSearchResults(context, isWide, labUnlocked: labUnlocked)
           : isWide
-              ? _buildWideSplitLayout(context)
-              : _buildCategoryList(context, isWide: false),
+              ? _buildWideSplitLayout(context, labUnlocked: labUnlocked)
+              : _buildCategoryList(context, isWide: false, labUnlocked: labUnlocked),
     );
   }
 
-  Widget _buildWideSplitLayout(BuildContext context) {
-    final meta = _kSettingsCategories.firstWhere(
+  Future<void> _handleSearchSubmit(
+    BuildContext context,
+    String rawValue, {
+    required bool labUnlocked,
+    required bool isWide,
+  }) async {
+    if (!SecretLabUnlock.matches(rawValue)) return;
+    final next = !labUnlocked;
+    await ref
+        .read(settingsProvider.notifier)
+        .updateSettings((s) => s.copyWith(secretLabEnabled: next));
+    if (!context.mounted) return;
+    setState(() {
+      _searching = false;
+      _searchQuery = '';
+    });
+    showAppSnackBar(
+      context,
+      next
+          ? tr('Mode Lab aktif.', 'Lab mode enabled.')
+          : tr('Mode Lab disembunyikan.', 'Lab mode hidden.'),
+    );
+    if (next) {
+      _openCategory(context, SettingsCategory.lab, isWide: isWide);
+    }
+  }
+
+  Widget _buildWideSplitLayout(BuildContext context, {required bool labUnlocked}) {
+    final categories = _visibleCategories(labUnlocked);
+    final meta = categories.firstWhere(
       (c) => c.category == _selectedCategory,
+      orElse: () => categories.first,
     );
 
     return Row(
       children: [
         SizedBox(
           width: 340,
-          child: _buildCategoryList(context, isWide: true),
+          child: _buildCategoryList(context, isWide: true, labUnlocked: labUnlocked),
         ),
         const VerticalDivider(width: 1),
         Expanded(
@@ -370,15 +427,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildCategoryList(BuildContext context, {required bool isWide}) {
+  Widget _buildCategoryList(
+    BuildContext context, {
+    required bool isWide,
+    required bool labUnlocked,
+  }) {
     final cs = Theme.of(context).colorScheme;
+    final categories = _visibleCategories(labUnlocked);
 
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return ListView.builder(
       padding: EdgeInsets.fromLTRB(0, 6, 0, 12 + bottomInset),
-      itemCount: _kSettingsCategories.length,
+      itemCount: categories.length,
       itemBuilder: (context, index) {
-        final item = _kSettingsCategories[index];
+        final item = categories[index];
         final isSelected = isWide && item.category == _selectedCategory;
 
         return Padding(
@@ -426,9 +488,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     );
   }
 
-  Widget _buildSearchResults(BuildContext context, bool isWide) {
+  Widget _buildSearchResults(
+    BuildContext context,
+    bool isWide, {
+    required bool labUnlocked,
+  }) {
     final q = _searchQuery.trim().toLowerCase();
-    final matches = _kSearchIndex.where((item) {
+    final categories = _visibleCategories(labUnlocked);
+    final searchPool = [
+      ..._kSearchIndex,
+      if (labUnlocked)
+        _SettingsSearchItem(
+          title: tr('Tag Custom & Pemindai AI Vision', 'Custom tags & AI Vision scanner'),
+          keywords: 'tag custom label ai vision ollama lm studio openrouter lab',
+          category: SettingsCategory.lab,
+          categoryTitle: tr('Tag Custom & Lab', 'Custom Tags & Lab'),
+        ),
+    ];
+    final matches = searchPool.where((item) {
       return item.title.toLowerCase().contains(q) ||
           item.keywords.toLowerCase().contains(q) ||
           item.categoryTitle.toLowerCase().contains(q);
@@ -461,7 +538,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       separatorBuilder: (_, _) => const Divider(height: 1),
       itemBuilder: (context, index) {
         final match = matches[index];
-        final meta = _kSettingsCategories.firstWhere(
+        final meta = categories.firstWhere(
           (c) => c.category == match.category,
         );
         return ListTile(
@@ -496,12 +573,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           builder: (context, ref, _) {
             // Title follows a language switch made on this very page.
             ref.watch(settingsProvider.select((s) => s.value?.appLanguage));
-            final meta = _kSettingsCategories.firstWhere(
+            final labOpen = ref.watch(
+                  settingsProvider.select((s) => s.value?.secretLabEnabled),
+                ) ==
+                true;
+            final meta = _visibleCategories(labOpen).firstWhere(
               (c) => c.category == category,
+              orElse: () => _kLabCategoryMeta,
             );
             return Scaffold(
               appBar: AppBar(title: Text(meta.title)),
-              body: SettingsCategoryBody(category: category),
+              body: SettingsCategoryBody(
+                category: category,
+                onLabHidden: () => Navigator.of(context).maybePop(),
+              ),
             );
           },
         ),

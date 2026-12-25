@@ -7,10 +7,12 @@ import '../extensions/extension_manager.dart';
 import '../extensions/source_registry.dart';
 import '../models/app_settings.dart';
 import '../models/category.dart';
+import '../models/custom_tag.dart';
 import '../models/extension_models.dart';
 import '../models/history_entry.dart';
 import '../models/manga.dart';
 import '../models/reading_stats.dart';
+import '../services/ai_vision_scanner_service.dart';
 import '../services/backup_service.dart';
 import '../services/doh_service.dart';
 import '../services/download_service.dart';
@@ -28,6 +30,10 @@ final extensionManagerProvider = Provider<ExtensionManager>(
 
 final backupServiceProvider = Provider<BackupService>(
   (ref) => BackupService(db: ref.watch(databaseProvider)),
+);
+
+final aiVisionScannerProvider = Provider<AiVisionScannerService>(
+  (_) => AiVisionScannerService(),
 );
 
 final libraryUpdateServiceProvider = Provider<LibraryUpdateService>(
@@ -128,6 +134,41 @@ final categoriesProvider =
     AsyncNotifierProvider<CategoriesNotifier, List<MangaCategory>>(
   CategoriesNotifier.new,
 );
+
+// ==================== CUSTOM TAGS (LOCAL / LAB) ====================
+
+class CustomTagsNotifier extends AsyncNotifier<List<CustomTag>> {
+  @override
+  Future<List<CustomTag>> build() async {
+    return ref.watch(databaseProvider).getCustomTags();
+  }
+
+  Future<void> refresh() async {
+    state = AsyncData(await ref.read(databaseProvider).getCustomTags());
+    ref.invalidate(mangaCustomTagMapProvider);
+  }
+
+  Future<CustomTag> saveTag(CustomTag tag) async {
+    final saved = await ref.read(databaseProvider).upsertCustomTag(tag);
+    await refresh();
+    return saved;
+  }
+
+  Future<void> deleteTag(int tagId) async {
+    await ref.read(databaseProvider).deleteCustomTag(tagId);
+    await refresh();
+  }
+}
+
+final customTagsProvider =
+    AsyncNotifierProvider<CustomTagsNotifier, List<CustomTag>>(
+  CustomTagsNotifier.new,
+);
+
+final mangaCustomTagMapProvider = FutureProvider<Map<String, Set<int>>>((ref) {
+  ref.watch(customTagsProvider);
+  return ref.watch(databaseProvider).getAllMangaCustomTagMap();
+});
 
 // ==================== INSTALLED EXTENSIONS & REPOS ====================
 

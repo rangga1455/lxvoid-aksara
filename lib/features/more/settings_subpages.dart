@@ -22,14 +22,20 @@ import 'download_queue_screen.dart';
 import 'language_picker.dart';
 import 'crash_log_screen.dart';
 import 'storage_manager_screen.dart';
+import 'secret_lab_screen.dart';
 import 'settings_screen.dart';
 import '../browse/widgets/extension_dialogs.dart';
 import '../../core/l10n/app_language.dart';
 
 class SettingsCategoryBody extends ConsumerStatefulWidget {
-  const SettingsCategoryBody({super.key, required this.category});
+  const SettingsCategoryBody({
+    super.key,
+    required this.category,
+    this.onLabHidden,
+  });
 
   final SettingsCategory category;
+  final VoidCallback? onLabHidden;
 
   @override
   ConsumerState<SettingsCategoryBody> createState() =>
@@ -95,6 +101,7 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
       SettingsCategory.security => _buildSecurity(context, settings, notifier),
       SettingsCategory.advanced => _buildAdvanced(context, settings, notifier),
       SettingsCategory.about => _buildAbout(context, settings, notifier),
+      SettingsCategory.lab => SecretLabSettingsBody(onHidden: widget.onLabHidden),
     };
   }
 

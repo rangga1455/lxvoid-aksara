@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/utils/friendly_error.dart';
+import '../../core/utils/multi_tag_filter_helper.dart';
 import '../../core/utils/security_guard.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../extensions/engines/local_source.dart';
@@ -592,13 +593,23 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
         hasNext = result.hasNextPage;
         pageCursor++;
 
-        final visible = _localOptions.applyTo(_rawItems);
-        // If local filters narrowed this page to < 6 visible titles, fetch up to
-        // 2 more pages automatically so the grid doesn't look falsely empty.
-        if (_localOptions.isActive &&
+        final strictItems = targetMode == SourceBrowseMode.filtered ||
+                (targetMode == SourceBrowseMode.search &&
+                    activeFilters.hasActiveFilters)
+            ? MultiTagFilterHelper.enforceStrictAndIfApplicable(
+                _rawItems,
+                activeFilters,
+              )
+            : _rawItems;
+        final visible = _localOptions.applyTo(strictItems);
+        final clientNarrowed =
+            _localOptions.isActive || strictItems.length < _rawItems.length;
+        // If client-side filtering narrowed this page to < 6 visible titles, fetch up to
+        // 3 more pages automatically so the grid doesn't look falsely empty.
+        if (clientNarrowed &&
             visible.length < 6 &&
             hasNext &&
-            autoAttempts < 2 &&
+            autoAttempts < 3 &&
             deduped.isNotEmpty) {
           autoAttempts++;
           continue;
@@ -752,9 +763,18 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
     if (nativeChanged || _filters.hasActiveFilters || _rawItems.isEmpty) {
       _load(reset: true);
     } else {
-      final visible = _localOptions.applyTo(_rawItems);
+      final strictItems = _mode == SourceBrowseMode.filtered ||
+              (_mode == SourceBrowseMode.search && _filters.hasActiveFilters)
+          ? MultiTagFilterHelper.enforceStrictAndIfApplicable(
+              _rawItems,
+              _filters,
+            )
+          : _rawItems;
+      final visible = _localOptions.applyTo(strictItems);
       setState(() => _items = visible);
-      if (_localOptions.isActive && visible.length < 6 && _hasNextPage) {
+      if ((_localOptions.isActive || strictItems.length < _rawItems.length) &&
+          visible.length < 6 &&
+          _hasNextPage) {
         _load(reset: false);
       }
     }
