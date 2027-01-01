@@ -13,6 +13,7 @@ import '../../core/utils/language_catalog.dart';
 import '../../core/utils/manga_metadata_parser.dart';
 import '../../core/utils/security_guard.dart';
 import '../../core/widgets/app_snackbar.dart';
+import '../../core/widgets/category_picker_dialog.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../core/widgets/universal_image.dart';
 import '../../extensions/engines/local_source.dart';
@@ -28,6 +29,7 @@ import '../../providers/app_providers.dart';
 import '../browse/source_browse_screen.dart';
 import '../library/widgets/manga_card.dart';
 import '../more/secret_lab_screen.dart';
+import '../reader/chapter_part_slicer.dart';
 import '../reader/reader_screen.dart';
 import 'manga_sources_screen.dart';
 import '../../core/l10n/app_language.dart';
@@ -84,6 +86,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
   // Page preview grid state
   String? _previewChapterId;
   final Map<String, List<PageItem>> _previewPagesCache = {};
+  final Map<String, int> _previewPartIdxByChapter = {};
   bool _loadingPreviewPages = false;
   String? _previewPagesError;
 
@@ -409,49 +412,14 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
   }) async {
     final categories = await ref.read(databaseProvider).getCategories();
     if (!mounted) return null;
-    final selected = initialIds.toSet();
-
-    return showDialog<List<int>>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDlgState) => AlertDialog(
-          title: Text(tr('Pilih Kategori', 'Choose category')),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: categories.map((cat) {
-                return CheckboxListTile(
-                  title: Text(cat.displayName),
-                  value: selected.contains(cat.id),
-                  onChanged: (v) {
-                    setDlgState(() {
-                      if (v == true) {
-                        selected.add(cat.id);
-                      } else {
-                        selected.remove(cat.id);
-                      }
-                    });
-                  },
-                );
-              }).toList(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(tr('Batal', 'Cancel')),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(
-                ctx,
-                selected.isEmpty ? [1] : selected.toList(),
-              ),
-              child: Text(tr('Simpan', 'Save')),
-            ),
-          ],
-        ),
-      ),
+    final chosen = await showCategoryPickerDialog(
+      context,
+      ref,
+      title: tr('Pilih Kategori', 'Choose category'),
+      initialCategories: categories,
+      initialSelectedIds: initialIds.toSet(),
     );
+    return chosen?.toList();
   }
 
   Future<void> _pickReaderModeOverride() async {
@@ -2431,6 +2399,27 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final nextChapter =
         (idx >= 0 && idx < ordered.length - 1) ? ordered[idx + 1] : null;
     final pages = _previewPagesCache[activeChapter.id];
+    final splitSize =
+        ref.watch(settingsProvider).value?.chapterSplitSize ??
+            ChapterPartSlicer.defaultChunkSize;
+    final previewParts = pages == null
+        ? const <ChapterPart>[]
+        : ChapterPartSlicer.buildParts(pages.length, chunkSize: splitSize);
+    final hasPreviewParts = previewParts.length > 1;
+    final activePreviewPartIdx = hasPreviewParts
+        ? (_previewPartIdxByChapter[activeChapter.id] ??
+                ChapterPartSlicer.partIndexForGlobalPage(
+                  previewParts,
+                  activeChapter.lastPageRead,
+                ))
+            .clamp(0, previewParts.length - 1)
+        : 0;
+    final activePreviewPart =
+        previewParts.isNotEmpty ? previewParts[activePreviewPartIdx] : null;
+    final visiblePages = (pages != null && activePreviewPart != null)
+        ? pages.sublist(activePreviewPart.startPage, activePreviewPart.endPage)
+        : pages;
+    final previewStartOffset = activePreviewPart?.startPage ?? 0;
 
     return [
         SliverToBoxAdapter(
@@ -2526,7 +2515,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               onOpenWebView: _openInternalWebView,
             ),
           )
-        else if (pages == null || pages.isEmpty)
+        else if (visiblePages == null || visiblePages.isEmpty)
           SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
@@ -2536,7 +2525,35 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               ),
             ),
           )
-        else
+        else ...[
+          if (hasPreviewParts)
+            SliverToBoxAdapter(
+              child: SizedBox(
+                height: 40,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  itemCount: previewParts.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 6),
+                  itemBuilder: (context, pIdx) {
+                    final part = previewParts[pIdx];
+                    return ChoiceChip(
+                      key: ValueKey('detail-preview-part-$pIdx'),
+                      label: Text(
+                        part.shortLabel(),
+                        style: const TextStyle(fontSize: 11.5),
+                      ),
+                      selected: pIdx == activePreviewPartIdx,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: (_) => setState(() {
+                        _previewPartIdxByChapter[activeChapter.id] = pIdx;
+                      }),
+                    );
+                  },
+                ),
+              ),
+            ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bottomSafe),
             sliver: SliverLayoutBuilder(
@@ -2554,22 +2571,23 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
                 final decodeHeight = decodeWidth * 8;
                 return SliverGrid.builder(
                   addAutomaticKeepAlives: false,
-                  itemCount: pages.length,
+                  itemCount: visiblePages.length,
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: cols,
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 10,
                     childAspectRatio: 0.66,
                   ),
-                  itemBuilder: (context, pageIdx) {
-                    final page = pages[pageIdx];
-                    final isLastRead = activeChapter.lastPageRead == pageIdx &&
+                  itemBuilder: (context, localIdx) {
+                    final page = visiblePages[localIdx];
+                    final globalIdx = previewStartOffset + localIdx;
+                    final isLastRead = activeChapter.lastPageRead == globalIdx &&
                         activeChapter.lastPageRead > 0;
                     return _buildPagePreviewTile(
                       context,
                       chapter: activeChapter,
                       page: page,
-                      displayNumber: pageIdx + 1,
+                      displayNumber: globalIdx + 1,
                       isLastRead: isLastRead,
                       defaultHeaders: headers,
                       decodeWidth: decodeWidth,
@@ -2580,6 +2598,7 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
               },
             ),
           ),
+        ],
       ];
   }
 
@@ -2760,14 +2779,24 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
     final cs = Theme.of(context).colorScheme;
     final selected = _selectedChapterIds.contains(ch.id);
     final isRead = ch.isRead;
+    final knownPages = _previewPagesCache[ch.id]?.length ?? ch.totalPages;
+    final splitSize =
+        ref.watch(settingsProvider).value?.chapterSplitSize ??
+            ChapterPartSlicer.defaultChunkSize;
+    final parts = ChapterPartSlicer.buildParts(
+      knownPages,
+      chunkSize: splitSize,
+    );
+    final showPartChips = parts.length > 1 && !_isSelecting;
 
     final subtitleParts = <String>[
       if (ch.uploadedAt > 0) Formatters.relativeTime(ch.uploadedAt),
+      if (knownPages > 0) tr('$knownPages hal', '$knownPages pages'),
       if (ch.lastPageRead > 0 && !isRead) tr('Hal ${ch.lastPageRead + 1}', 'Page ${ch.lastPageRead + 1}'),
       if (ch.scanlator.isNotEmpty) ch.scanlator,
     ];
 
-    return ListTile(
+    final tile = ListTile(
       selected: selected,
       selectedTileColor: cs.primaryContainer.withValues(alpha: 0.35),
       onLongPress: () {
@@ -2953,6 +2982,47 @@ class _MangaDetailScreenState extends ConsumerState<MangaDetailScreen> {
           ),
         ],
       ),
+    );
+
+    if (!showPartChips) return tile;
+
+    final currentPartIdx = ch.lastPageRead > 0
+        ? ChapterPartSlicer.partIndexForGlobalPage(parts, ch.lastPageRead)
+        : -1;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        tile,
+        SizedBox(
+          height: 36,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            itemCount: parts.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 6),
+            itemBuilder: (context, pIdx) {
+              final part = parts[pIdx];
+              final isCurrent = pIdx == currentPartIdx && !isRead;
+              return ActionChip(
+                key: ValueKey('detail-chapter-part-${ch.id}-$pIdx'),
+                label: Text(
+                  part.shortLabel(),
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w500,
+                    color: isCurrent ? cs.onPrimaryContainer : cs.onSurface,
+                  ),
+                ),
+                backgroundColor: isCurrent ? cs.primaryContainer : null,
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onPressed: () => _openReader(ch, initialPage: part.startPage),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

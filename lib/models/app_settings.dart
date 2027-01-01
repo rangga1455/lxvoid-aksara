@@ -67,6 +67,7 @@ class AppSettings {
     this.aiVisionApiKey = '',
     this.aiVisionModel = '',
     this.aiVisionSamplePages = 6,
+    this.chapterSplitSize = 40,
   });
 
   /// Warm amber tint used as the default blue-light filter colour.
@@ -202,6 +203,10 @@ class AppSettings {
   /// Number of evenly-spaced sample pages sent per comic scan (3–12).
   final int aiVisionSamplePages;
 
+  /// Auto-splits long chapters (e.g. 150–1,000+ page single-chapter galleries)
+  /// into virtual parts of this many pages (`0` disables splitting).
+  final int chapterSplitSize;
+
   /// Inserts [query] at the head of [current], deduplicating case-insensitively
   /// and trimming to [maxItems].
   static List<String> pushRecentSearch(
@@ -287,6 +292,7 @@ class AppSettings {
     String? aiVisionApiKey,
     String? aiVisionModel,
     int? aiVisionSamplePages,
+    int? chapterSplitSize,
   }) {
     return AppSettings(
       themeOption: themeOption ?? this.themeOption,
@@ -373,6 +379,8 @@ class AppSettings {
       aiVisionModel: aiVisionModel ?? this.aiVisionModel,
       aiVisionSamplePages:
           (aiVisionSamplePages ?? this.aiVisionSamplePages).clamp(3, 12),
+      chapterSplitSize:
+          (chapterSplitSize ?? this.chapterSplitSize).clamp(0, 200),
     );
   }
 
@@ -438,6 +446,7 @@ class AppSettings {
     'ai_vision_api_key': aiVisionApiKey,
     'ai_vision_model': aiVisionModel,
     'ai_vision_sample_pages': aiVisionSamplePages.toString(),
+    'chapter_split_size': chapterSplitSize.toString(),
   };
 
   factory AppSettings.fromKeyValues(Map<String, String> map) {
@@ -526,6 +535,8 @@ class AppSettings {
       aiVisionSamplePages:
           (int.tryParse(map['ai_vision_sample_pages'] ?? '6') ?? 6)
               .clamp(3, 12),
+      chapterSplitSize:
+          (int.tryParse(map['chapter_split_size'] ?? '40') ?? 40).clamp(0, 200),
     );
   }
 

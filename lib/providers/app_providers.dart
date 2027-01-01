@@ -113,9 +113,10 @@ class CategoriesNotifier extends AsyncNotifier<List<MangaCategory>> {
     state = AsyncData(await ref.read(databaseProvider).getCategories());
   }
 
-  Future<void> addCategory(String name) async {
-    await ref.read(databaseProvider).addCategory(name);
+  Future<int> addCategory(String name) async {
+    final id = await ref.read(databaseProvider).addCategory(name);
     await refresh();
+    return id;
   }
 
   Future<void> renameCategory(int id, String newName) async {

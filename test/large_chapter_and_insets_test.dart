@@ -239,7 +239,8 @@ void main() {
         // stays cleanly above the 48dp 3-button Android nav bar.
         await tester.tapAt(const Offset(180, 390));
         await tester.pump(const Duration(milliseconds: 450));
-        final badgeFinder = find.text('1 / 200');
+        // With auto-splitting active (default 40p), badge shows "1 / 200 • Bag. 1/5".
+        final badgeFinder = find.textContaining('1 / 200');
         expect(badgeFinder, findsOneWidget);
         final badgeRect = tester.getRect(badgeFinder);
         expect(badgeRect.bottom, lessThanOrEqualTo(780.0 - 48.0));

@@ -4,6 +4,8 @@ import '../../../models/enums.dart';
 import '../../../models/local_browse_filter.dart';
 import '../../../models/source_filter.dart';
 import '../../../core/l10n/app_language.dart';
+import '../../../services/source_tag_suggestion_service.dart';
+import 'taxonomy_text_filter_field.dart';
 
 class SourceFilterSheetResult {
   const SourceFilterSheetResult({
@@ -22,6 +24,7 @@ class SourceFilterSheetResult {
 Future<SourceFilterSheetResult?> showSourceFilterSheetWithLocal(
   BuildContext context, {
   required String sourceName,
+  String sourceBaseUrl = '',
   required List<SourceFilter> filters,
   LocalBrowseFilterOptions localOptions = const LocalBrowseFilterOptions(),
   List<String> availableLocalTags = const [],
@@ -40,6 +43,7 @@ Future<SourceFilterSheetResult?> showSourceFilterSheetWithLocal(
           constraints: const BoxConstraints(maxWidth: 540, maxHeight: 680),
           child: _SourceFilterContent(
             sourceName: sourceName,
+            sourceBaseUrl: sourceBaseUrl,
             initialFilters: workingCopy,
             initialLocalOptions: localOptions,
             availableLocalTags: availableLocalTags,
@@ -67,6 +71,7 @@ Future<SourceFilterSheetResult?> showSourceFilterSheetWithLocal(
           height: sheetHeight,
           child: _SourceFilterContent(
             sourceName: sourceName,
+            sourceBaseUrl: sourceBaseUrl,
             initialFilters: workingCopy,
             initialLocalOptions: localOptions,
             availableLocalTags: availableLocalTags,
@@ -85,12 +90,14 @@ Future<SourceFilterSheetResult?> showSourceFilterSheetWithLocal(
 Future<List<SourceFilter>?> showSourceFilterSheet(
   BuildContext context, {
   required String sourceName,
+  String sourceBaseUrl = '',
   required List<SourceFilter> filters,
   Future<List<SourceFilter>> Function()? onRefreshFilters,
 }) async {
   final res = await showSourceFilterSheetWithLocal(
     context,
     sourceName: sourceName,
+    sourceBaseUrl: sourceBaseUrl,
     filters: filters,
     onRefreshFilters: onRefreshFilters,
   );
@@ -100,6 +107,7 @@ Future<List<SourceFilter>?> showSourceFilterSheet(
 class _SourceFilterContent extends StatefulWidget {
   const _SourceFilterContent({
     required this.sourceName,
+    this.sourceBaseUrl = '',
     required this.initialFilters,
     this.initialLocalOptions = const LocalBrowseFilterOptions(),
     this.availableLocalTags = const [],
@@ -108,6 +116,7 @@ class _SourceFilterContent extends StatefulWidget {
   });
 
   final String sourceName;
+  final String sourceBaseUrl;
   final List<SourceFilter> initialFilters;
   final LocalBrowseFilterOptions initialLocalOptions;
   final List<String> availableLocalTags;
@@ -748,6 +757,29 @@ class _SourceFilterContentState extends State<_SourceFilterContent> {
         );
 
       case TextSourceFilter():
+        final hitomiSource = SourceTagSuggestionService.isHitomiSource(
+          sourceName: widget.sourceName,
+          sourceBaseUrl: widget.sourceBaseUrl,
+        );
+        final usesCommaSyntax = hitomiSource ||
+            _filters.whereType<HeaderSourceFilter>().any((h) {
+              final hn = h.name.toLowerCase();
+              return hn.contains('comma') || hn.contains('dash');
+            });
+        final ns = SourceTagSuggestionService.detectNamespace(
+          filter.name,
+          hitomiSource: hitomiSource,
+        );
+        if (ns != null && usesCommaSyntax) {
+          return TaxonomyTextFilterField(
+            key: ValueKey('taxonomy-field-${filter.id}'),
+            filter: filter,
+            namespace: ns,
+            useHitomiTagIndex: hitomiSource,
+            localTags: widget.availableLocalTags,
+            onChanged: () => setState(() {}),
+          );
+        }
         final ctrl = _textControllers.putIfAbsent(
           filter.id,
           () => TextEditingController(text: filter.state),

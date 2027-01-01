@@ -2,6 +2,13 @@
 
 Catatan yang sama juga tampil di aplikasi: dialog **Yang Baru** setelah update, dan **Lainnya → Tentang → Riwayat Perubahan**.
 
+## v1.3.4 — 2027-01-01
+
+### Baru
+- **Pemilih & Autocomplete Filter Tag**: pada sumber dengan filter kolom teks (*Groups*, *Artists*, *Series*, *Characters*, *Male/Female Tags*, *Tags*), ketik sedikit untuk saran otomatis lengkap jumlah komik, atau buka menu **Pilih** (Populer & huruf A–Z) untuk menyertakan/mengecualikan tag tanpa mengetik manual.
+- **Buat Kategori Baru di Tambah ke Koleksi**: tambah tombol **Buat kategori baru** langsung di dalam dialog **Pilih Kategori** pada halaman detail komik maupun pindah kategori massal di Koleksi — kategori baru langsung tersimpan dan otomatis tercentang.
+- **Potong Chapter Panjang Otomatis (Anti-Lag & Anti-Panas)**: chapter ratusan halaman otomatis dibagi menjadi beberapa **Bagian** (default 40 halaman, bisa diatur di Pengaturan Reader) dengan pemilih Bagian cepat, kartu transisi antar-bagian, pembersihan cache gambar saat pindah bagian, serta pembagian grid preview halaman per bagian.
+
 ## v1.3.3 — 2026-12-25
 
 ### Perbaikan

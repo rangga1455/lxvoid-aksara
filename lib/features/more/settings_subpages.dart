@@ -25,6 +25,7 @@ import 'storage_manager_screen.dart';
 import 'secret_lab_screen.dart';
 import 'settings_screen.dart';
 import '../browse/widgets/extension_dialogs.dart';
+import '../reader/chapter_part_slicer.dart';
 import '../../core/l10n/app_language.dart';
 
 class SettingsCategoryBody extends ConsumerStatefulWidget {
@@ -665,6 +666,23 @@ class _SettingsCategoryBodyState extends ConsumerState<SettingsCategoryBody> {
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.view_agenda_outlined),
+              title: Text(tr('Potong Chapter Panjang', 'Split long chapters')),
+              subtitle: Text(
+                '${ChapterPartSlicer.formatOptionLabel(settings.chapterSplitSize)} • ${tr('Hemat RAM & cegah HP panas pada komik ratusan halaman', 'Saves RAM & prevents overheating on 100+ page galleries')}',
+              ),
+              onTap: () => _showChoiceDialog<int>(
+                context: context,
+                title: tr('Potong Chapter Panjang per Bagian', 'Split long chapters per part'),
+                options: ChapterPartSlicer.chunkSizeOptions,
+                current: settings.chapterSplitSize,
+                labelOf: ChapterPartSlicer.formatOptionLabel,
+                onSelected: (size) => notifier.updateSettings(
+                  (s) => s.copyWith(chapterSplitSize: size),
+                ),
               ),
             ),
           ],

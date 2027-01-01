@@ -23,6 +23,7 @@ import '../../models/page_item.dart';
 import '../../providers/app_providers.dart';
 import '../../services/reader_platform_service.dart';
 import '../../services/webview_platform_service.dart';
+import 'chapter_part_slicer.dart';
 import 'reader_paging.dart';
 import '../../core/l10n/app_language.dart';
 
@@ -72,6 +73,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   late int _chapterIdx;
   late Chapter _currentChapter;
 
+  List<PageItem> _allPages = const [];
+  List<ChapterPart> _parts = const [];
+  int _partIdx = 0;
+  late int _chapterSplitSize;
+
+  /// Active slice of pages currently mounted in the reader (max ~40 pages when
+  /// chapter splitting is active so huge galleries stay fast & cool).
   List<PageItem> _pages = const [];
   bool _loading = true;
   String? _error;
@@ -132,6 +140,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _immersiveEnabled = settings.immersiveReader;
     _orientationOption = settings.readerOrientation;
     _webtoonTapScroll = settings.webtoonTapScroll;
+    _chapterSplitSize = settings.chapterSplitSize;
 
     _syncVolumeKeys(settings.volumeKeyNavigation);
     _applyOrientation(_orientationOption);
@@ -188,6 +197,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   bool get _hasPrevChapter => _chapterIdx > 0;
 
   bool get _hasNextChapter => _chapterIdx < _orderedChapters.length - 1;
+
+  ChapterPart? get _activePart =>
+      (_partIdx >= 0 && _partIdx < _parts.length) ? _parts[_partIdx] : null;
+
+  bool get _isSplitChapter => _parts.length > 1;
+
+  int get _partStartPage => _activePart?.startPage ?? 0;
+
+  int _toGlobalPage(int localPage) {
+    if (_allPages.isEmpty) return 0;
+    return (_partStartPage + localPage).clamp(0, _allPages.length - 1);
+  }
+
+  int get _globalCurrentPage => _toGlobalPage(_currentPage);
+
+  bool get _hasPrevStep => _partIdx > 0 || _hasPrevChapter;
+
+  bool get _hasNextStep =>
+      (_isSplitChapter && _partIdx < _parts.length - 1) || _hasNextChapter;
 
   int get _webtoonLeadingCount => _transitionsEnabled ? 1 : 0;
 
@@ -342,6 +370,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       _currentChapter = chapter;
       _loading = true;
       _error = null;
+      _allPages = const [];
+      _parts = const [];
+      _partIdx = 0;
       _pages = const [];
       _pageRetrySeeds.clear();
       _preloadedPages.clear();
@@ -370,23 +401,41 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
 
       if (!mounted) return;
-      final clampedStart = loaded.isEmpty
+      final clampedGlobal = loaded.isEmpty
           ? 0
           : startPage.clamp(0, loaded.length - 1);
+      final parts = ChapterPartSlicer.buildParts(
+        loaded.length,
+        chunkSize: _chapterSplitSize,
+      );
+      final targetPartIdx = ChapterPartSlicer.partIndexForGlobalPage(
+        parts,
+        clampedGlobal,
+      );
+      final activePart = parts.isEmpty ? null : parts[targetPartIdx];
+      final slice = activePart == null
+          ? const <PageItem>[]
+          : loaded.sublist(activePart.startPage, activePart.endPage);
+      final localStart = activePart == null || slice.isEmpty
+          ? 0
+          : (clampedGlobal - activePart.startPage).clamp(0, slice.length - 1);
 
-      _recreateControllers(clampedStart, pageCount: loaded.length);
-      _setCurrentPage(clampedStart);
+      _recreateControllers(localStart, pageCount: slice.length);
+      _setCurrentPage(localStart);
       setState(() {
-        _pages = loaded;
+        _allPages = loaded;
+        _parts = parts;
+        _partIdx = targetPartIdx;
+        _pages = slice;
         _loading = false;
       });
 
       if (loaded.isNotEmpty) {
-        _saveProgress(clampedStart);
-        _preloadAround(clampedStart);
-        if (_activeMode == ReaderMode.webtoon && clampedStart > 0) {
+        _saveProgress(localStart);
+        _preloadAround(localStart);
+        if (_activeMode == ReaderMode.webtoon && localStart > 0) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted) _jumpWebtoonToPage(clampedStart, animate: false);
+            if (mounted) _jumpWebtoonToPage(localStart, animate: false);
           });
         }
       }
@@ -397,6 +446,86 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         _error = e.toString();
       });
     }
+  }
+
+  void _goToPart(
+    int targetPartIdx, {
+    int? targetGlobalPage,
+    bool fromEnd = false,
+  }) {
+    if (targetPartIdx < 0 || targetPartIdx >= _parts.length) return;
+    _webtoonScrollTimer?.cancel();
+    _flushPendingProgress();
+    _stopAutoScroll();
+
+    // Release decoded bitmaps from the previous part to keep RAM flat & prevent
+    // thermal throttling on 100+ page single-chapter galleries.
+    PaintingBinding.instance.imageCache.clear();
+
+    final part = _parts[targetPartIdx];
+    final slice = _allPages.sublist(part.startPage, part.endPage);
+    final localStart = slice.isEmpty
+        ? 0
+        : targetGlobalPage != null
+            ? (targetGlobalPage - part.startPage).clamp(0, slice.length - 1)
+            : (fromEnd ? slice.length - 1 : 0);
+
+    _pageRetrySeeds.clear();
+    _preloadedPages.clear();
+    _recreateControllers(localStart, pageCount: slice.length);
+    _setCurrentPage(localStart);
+    setState(() {
+      _partIdx = targetPartIdx;
+      _pages = slice;
+    });
+
+    if (slice.isNotEmpty) {
+      _saveProgress(localStart);
+      _preloadAround(localStart);
+      if (_activeMode == ReaderMode.webtoon && localStart > 0) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _jumpWebtoonToPage(localStart, animate: false);
+        });
+      }
+    }
+  }
+
+  void _applyChapterSplitSize(int nextSize) {
+    final globalBefore = _globalCurrentPage;
+    _chapterSplitSize = nextSize;
+    ref
+        .read(settingsProvider.notifier)
+        .updateSettings((s) => s.copyWith(chapterSplitSize: nextSize));
+    if (_allPages.isEmpty) {
+      setState(() {});
+      return;
+    }
+    final nextParts = ChapterPartSlicer.buildParts(
+      _allPages.length,
+      chunkSize: nextSize,
+    );
+    final nextIdx = ChapterPartSlicer.partIndexForGlobalPage(
+      nextParts,
+      globalBefore,
+    );
+    _parts = nextParts;
+    _goToPart(nextIdx, targetGlobalPage: globalBefore);
+  }
+
+  void _goToNextStep() {
+    if (_isSplitChapter && _partIdx < _parts.length - 1) {
+      _goToPart(_partIdx + 1);
+      return;
+    }
+    _goToChapter(_chapterIdx + 1);
+  }
+
+  void _goToPrevStep({bool fromEnd = false}) {
+    if (_isSplitChapter && _partIdx > 0) {
+      _goToPart(_partIdx - 1, fromEnd: fromEnd);
+      return;
+    }
+    _goToChapter(_chapterIdx - 1, fromEnd: fromEnd);
   }
 
   Future<String> _resolveChapterWebUrl(MangaSource? source) async {
@@ -437,7 +566,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
       await _loadChapter(
         _currentChapter,
-        startPage: _currentPage,
+        startPage: _globalCurrentPage,
         forceRefresh: true,
       );
     } else if (!opened) {
@@ -661,8 +790,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   void _scheduleSaveProgress(int pageIndex) {
     if (_pages.isEmpty) return;
-    // Reaching the last page immediately persists read state.
-    if (pageIndex >= _pages.length - 1) {
+    // Reaching the last page of the whole chapter immediately persists read state.
+    if (_toGlobalPage(pageIndex) >= _allPages.length - 1) {
       _saveProgressTimer?.cancel();
       _pendingSavePage = null;
       _saveProgress(pageIndex);
@@ -689,16 +818,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Future<void> _saveProgress(int pageIndex) async {
-    if (_pages.isEmpty) return;
+    if (_pages.isEmpty || _allPages.isEmpty) return;
     final settings = ref.read(settingsProvider).value ?? const AppSettings();
-    final isFinished = pageIndex >= _pages.length - 1;
+    final globalPage = _toGlobalPage(pageIndex);
+    final isFinished = globalPage >= _allPages.length - 1;
     await ref
         .read(databaseProvider)
         .updateChapterProgress(
           mangaId: widget.manga.id,
           chapterId: _currentChapter.id,
-          lastPageRead: pageIndex,
-          totalPages: _pages.length,
+          lastPageRead: globalPage,
+          totalPages: _allPages.length,
           markRead: isFinished,
           recordHistory: !settings.incognitoMode,
         );
@@ -827,9 +957,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     final layout = _pagedLayout;
     final targetItem = _currentItem + delta;
     if (targetItem < 0) {
-      _goToChapter(_chapterIdx - 1, fromEnd: true);
+      _goToPrevStep(fromEnd: true);
     } else if (targetItem >= layout.itemCount) {
-      _goToChapter(_chapterIdx + 1);
+      _goToNextStep();
     } else {
       _currentItem = targetItem;
       if (_pageController != null && _pageController!.hasClients) {
@@ -907,11 +1037,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     // Any manual navigation pauses auto-scroll
     _stopAutoScroll();
     if (key == LogicalKeyboardKey.pageUp) {
-      _goToChapter(_chapterIdx - 1);
+      _goToPrevStep();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.pageDown) {
-      _goToChapter(_chapterIdx + 1);
+      _goToNextStep();
       return KeyEventResult.handled;
     }
     if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.keyS) {
@@ -998,7 +1128,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       child: ValueListenableBuilder<int>(
                         valueListenable: _currentPageNotifier,
                         builder: (_, page, _) => Text(
-                          '${page + 1} / ${_pages.length}',
+                          _isSplitChapter
+                              ? '${_partStartPage + page + 1} / ${_allPages.length} • ${tr('Bag.', 'Pt.')} ${_partIdx + 1}/${_parts.length}'
+                              : '${page + 1} / ${_pages.length}',
                           style: const TextStyle(
                             color: Colors.white,
                             fontSize: 12,
@@ -1034,7 +1166,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         error: _error!,
         onRetry: () => _loadChapter(
           _currentChapter,
-          startPage: _currentPage,
+          startPage: _globalCurrentPage,
           forceRefresh: true,
         ),
         onOpenWebView: canOpenWebView ? _openChapterInWebView : null,
@@ -1087,7 +1219,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     FilledButton.icon(
                       onPressed: () => _loadChapter(
                         _currentChapter,
-                        startPage: _currentPage,
+                        startPage: _globalCurrentPage,
                         forceRefresh: true,
                       ),
                       icon: const Icon(Icons.refresh_rounded, size: 18),
@@ -1332,9 +1464,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         ? Colors.black.withValues(alpha: 0.05)
         : Colors.white.withValues(alpha: 0.07);
 
-    final Chapter? target = isEnd
-        ? (_hasNextChapter ? _orderedChapters[_chapterIdx + 1] : null)
-        : (_hasPrevChapter ? _orderedChapters[_chapterIdx - 1] : null);
+    final isPartNext = isEnd && _isSplitChapter && _partIdx < _parts.length - 1;
+    final isPartPrev = !isEnd && _isSplitChapter && _partIdx > 0;
+
+    final Chapter? target = (isPartNext || isPartPrev)
+        ? null
+        : isEnd
+            ? (_hasNextChapter ? _orderedChapters[_chapterIdx + 1] : null)
+            : (_hasPrevChapter ? _orderedChapters[_chapterIdx - 1] : null);
     final gap = target == null
         ? 0
         : (isEnd
@@ -1343,7 +1480,61 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
     final String headline;
     final String detail;
-    if (isEnd) {
+    final Widget? action;
+
+    if (isPartNext) {
+      final cur = _parts[_partIdx];
+      final next = _parts[_partIdx + 1];
+      headline = tr(
+        'Selesai Bagian ${cur.displayPartNumber}/${cur.totalParts} (Hal. ${cur.displayStartPage}–${cur.displayEndPage})',
+        'Finished Part ${cur.displayPartNumber}/${cur.totalParts} (Pages ${cur.displayStartPage}–${cur.displayEndPage})',
+      );
+      detail = tr(
+        'Lanjut: ${next.fullLabel()}',
+        'Next: ${next.fullLabel()}',
+      );
+      action = FilledButton.icon(
+        key: const ValueKey('reader-next-part-button'),
+        onPressed: () => _goToPart(_partIdx + 1),
+        icon: const Icon(Icons.skip_next_rounded),
+        label: Text(
+          compact
+              ? tr('Bag. ${next.displayPartNumber}', 'Pt. ${next.displayPartNumber}')
+              : tr(
+                  'Lanjut ke Bagian ${next.displayPartNumber}',
+                  'Continue to Part ${next.displayPartNumber}',
+                ),
+        ),
+      );
+    } else if (isPartPrev) {
+      final cur = _parts[_partIdx];
+      final prev = _parts[_partIdx - 1];
+      headline = tr(
+        'Awal Bagian ${cur.displayPartNumber}/${cur.totalParts} (Hal. ${cur.displayStartPage}–${cur.displayEndPage})',
+        'Start of Part ${cur.displayPartNumber}/${cur.totalParts} (Pages ${cur.displayStartPage}–${cur.displayEndPage})',
+      );
+      detail = tr(
+        'Sebelumnya: ${prev.fullLabel()}',
+        'Previous: ${prev.fullLabel()}',
+      );
+      action = OutlinedButton.icon(
+        key: const ValueKey('reader-prev-part-button'),
+        onPressed: () => _goToPart(_partIdx - 1, fromEnd: true),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: fg,
+          side: BorderSide(color: muted),
+        ),
+        icon: const Icon(Icons.skip_previous_rounded),
+        label: Text(
+          compact
+              ? tr('Bag. ${prev.displayPartNumber}', 'Pt. ${prev.displayPartNumber}')
+              : tr(
+                  'Bagian sebelumnya',
+                  'Previous part',
+                ),
+        ),
+      );
+    } else if (isEnd) {
       headline = tr(
         'Selesai: ${_currentChapter.name}',
         'Finished: ${_currentChapter.name}',
@@ -1351,6 +1542,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       detail = target != null
           ? tr('Lanjut: ${target.name}', 'Next: ${target.name}')
           : tr('Tidak ada chapter berikutnya.', 'No next chapter.');
+      action = target == null
+          ? null
+          : FilledButton.icon(
+              onPressed: () => _goToChapter(_chapterIdx + 1),
+              icon: const Icon(Icons.skip_next_rounded),
+              label: Text(
+                compact
+                    ? tr('Lanjut', 'Next')
+                    : tr('Lanjut ke ${target.name}', 'Continue to ${target.name}'),
+              ),
+            );
     } else {
       headline = tr(
         'Awal: ${_currentChapter.name}',
@@ -1359,33 +1561,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       detail = target != null
           ? tr('Sebelumnya: ${target.name}', 'Previous: ${target.name}')
           : tr('Ini chapter pertama.', 'This is the first chapter.');
+      action = target == null
+          ? null
+          : OutlinedButton.icon(
+              onPressed: () => _goToChapter(_chapterIdx - 1, fromEnd: true),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: fg,
+                side: BorderSide(color: muted),
+              ),
+              icon: const Icon(Icons.skip_previous_rounded),
+              label: Text(
+                compact
+                    ? tr('Sebelumnya', 'Previous')
+                    : tr('Chapter sebelumnya', 'Previous chapter'),
+              ),
+            );
     }
-
-    final Widget? action = target == null
-        ? null
-        : (isEnd
-              ? FilledButton.icon(
-                  onPressed: () => _goToChapter(_chapterIdx + 1),
-                  icon: const Icon(Icons.skip_next_rounded),
-                  label: Text(
-                    compact
-                        ? tr('Lanjut', 'Next')
-                        : tr('Lanjut ke ${target.name}', 'Continue to ${target.name}'),
-                  ),
-                )
-              : OutlinedButton.icon(
-                  onPressed: () => _goToChapter(_chapterIdx - 1, fromEnd: true),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: fg,
-                    side: BorderSide(color: muted),
-                  ),
-                  icon: const Icon(Icons.skip_previous_rounded),
-                  label: Text(
-                    compact
-                        ? tr('Sebelumnya', 'Previous')
-                        : tr('Chapter sebelumnya', 'Previous chapter'),
-                  ),
-                ));
 
     final textColumn = Column(
       crossAxisAlignment: compact
@@ -1493,6 +1684,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   }
 
   Widget _buildChapterEndFooter() {
+    final nextPart =
+        _isSplitChapter && _partIdx < _parts.length - 1 ? _parts[_partIdx + 1] : null;
+    final prevPart = _isSplitChapter && _partIdx > 0 ? _parts[_partIdx - 1] : null;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
       child: Center(
@@ -1501,13 +1695,31 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           runSpacing: 8,
           alignment: WrapAlignment.center,
           children: [
-            if (_chapterIdx > 0)
+            if (prevPart != null)
+              OutlinedButton.icon(
+                onPressed: () => _goToPart(_partIdx - 1),
+                icon: const Icon(Icons.skip_previous_rounded),
+                label: Text(tr('Bagian ${prevPart.displayPartNumber}', 'Part ${prevPart.displayPartNumber}')),
+              )
+            else if (_chapterIdx > 0)
               OutlinedButton.icon(
                 onPressed: () => _goToChapter(_chapterIdx - 1),
                 icon: const Icon(Icons.skip_previous_rounded),
                 label: Text(tr('Chapter Sebelumnya', 'Previous chapter')),
               ),
-            if (_chapterIdx < _orderedChapters.length - 1)
+            if (nextPart != null)
+              FilledButton.icon(
+                key: const ValueKey('reader-next-part-footer-button'),
+                onPressed: () => _goToPart(_partIdx + 1),
+                icon: const Icon(Icons.skip_next_rounded),
+                label: Text(
+                  tr(
+                    'Lanjut Bagian ${nextPart.displayPartNumber} (Hal. ${nextPart.displayStartPage}–${nextPart.displayEndPage})',
+                    'Next Part ${nextPart.displayPartNumber} (Pages ${nextPart.displayStartPage}–${nextPart.displayEndPage})',
+                  ),
+                ),
+              )
+            else if (_chapterIdx < _orderedChapters.length - 1)
               FilledButton.icon(
                 onPressed: () => _goToChapter(_chapterIdx + 1),
                 icon: const Icon(Icons.skip_next_rounded),
@@ -1516,6 +1728,95 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           ],
         ),
       ),
+    );
+  }
+
+  void _showPartPickerSheet(BuildContext context) {
+    if (!_isSplitChapter) return;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (ctx) {
+        final cs = Theme.of(ctx).colorScheme;
+        return SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      tr('Pilih Bagian Chapter', 'Choose chapter part'),
+                      style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      tr(
+                        'Total ${_allPages.length} halaman dibagi menjadi ${_parts.length} bagian agar tetap ringan.',
+                        '${_allPages.length} pages split into ${_parts.length} parts for smooth performance.',
+                      ),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _parts.length,
+                  itemBuilder: (context, idx) {
+                    final part = _parts[idx];
+                    final active = idx == _partIdx;
+                    return ListTile(
+                      selected: active,
+                      leading: CircleAvatar(
+                        radius: 15,
+                        backgroundColor: active
+                            ? cs.primary
+                            : cs.surfaceContainerHighest,
+                        foregroundColor: active
+                            ? cs.onPrimary
+                            : cs.onSurfaceVariant,
+                        child: Text(
+                          '${part.displayPartNumber}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      title: Text(part.fullLabel()),
+                      subtitle: Text(
+                        tr('${part.pageCount} halaman', '${part.pageCount} pages'),
+                      ),
+                      trailing: active
+                          ? Icon(Icons.check_rounded, color: cs.primary)
+                          : null,
+                      onTap: () {
+                        Navigator.of(ctx).pop();
+                        if (idx != _partIdx) {
+                          _goToPart(idx);
+                        }
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -1551,7 +1852,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                       ),
                     ),
                     Text(
-                      _currentChapter.name,
+                      _isSplitChapter && _activePart != null
+                          ? '${_currentChapter.name} • ${_activePart!.shortLabel()}'
+                          : _currentChapter.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1562,6 +1865,48 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                   ],
                 ),
               ),
+              if (_isSplitChapter)
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: Material(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      key: const ValueKey('reader-part-picker-button'),
+                      onTap: () => _showPartPickerSheet(context),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 5,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              tr(
+                                'Bag. ${_partIdx + 1}/${_parts.length}',
+                                'Pt. ${_partIdx + 1}/${_parts.length}',
+                              ),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const Icon(
+                              Icons.arrow_drop_down_rounded,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               IconButton(
                 tooltip: tr('Bookmark Chapter', 'Bookmark chapter'),
                 icon: Icon(
@@ -1617,17 +1962,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     builder: (_, page, _) => Row(
                       children: [
                         IconButton(
-                          tooltip: tr('Chapter Sebelumnya', 'Previous chapter'),
+                          tooltip: _isSplitChapter && _partIdx > 0
+                              ? tr('Bagian Sebelumnya', 'Previous part')
+                              : tr('Chapter Sebelumnya', 'Previous chapter'),
                           icon: const Icon(
                             Icons.skip_previous_rounded,
                             color: Colors.white,
                           ),
-                          onPressed: _chapterIdx > 0
-                              ? () => _goToChapter(_chapterIdx - 1)
-                              : null,
+                          onPressed: _hasPrevStep ? () => _goToPrevStep() : null,
                         ),
                         Text(
-                          '${page + 1}',
+                          '${_partStartPage + page + 1}',
                           style: const TextStyle(color: Colors.white),
                         ),
                         Expanded(
@@ -1648,18 +1993,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           ),
                         ),
                         Text(
-                          '$total',
+                          '${_activePart?.endPage ?? total}',
                           style: const TextStyle(color: Colors.white),
                         ),
                         IconButton(
-                          tooltip: tr('Chapter Berikutnya', 'Next chapter'),
+                          tooltip: _isSplitChapter && _partIdx < _parts.length - 1
+                              ? tr('Bagian Berikutnya', 'Next part')
+                              : tr('Chapter Berikutnya', 'Next chapter'),
                           icon: const Icon(
                             Icons.skip_next_rounded,
                             color: Colors.white,
                           ),
-                          onPressed: _chapterIdx < _orderedChapters.length - 1
-                              ? () => _goToChapter(_chapterIdx + 1)
-                              : null,
+                          onPressed: _hasNextStep ? _goToNextStep : null,
                         ),
                       ],
                     ),
@@ -1947,6 +2292,37 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                           });
                           setSheetState(() {});
                           _persistReaderFilters();
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  tr('Potong Chapter Panjang', 'Split long chapters'),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  tr(
+                    'Bagi chapter ratusan halaman per bagian agar lebih ringan & HP tidak cepat panas.',
+                    'Split 100+ page chapters into parts to reduce lag & heat.',
+                  ),
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final size in ChapterPartSlicer.chunkSizeOptions)
+                      ChoiceChip(
+                        label: Text(
+                          ChapterPartSlicer.formatShortChipLabel(size),
+                        ),
+                        selected: _chapterSplitSize == size,
+                        onSelected: (_) {
+                          _applyChapterSplitSize(size);
+                          setSheetState(() {});
                         },
                       ),
                   ],

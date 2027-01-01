@@ -30,6 +30,24 @@ class ChangelogEntry {
 
 const List<ChangelogEntry> kChangelog = [
   ChangelogEntry(
+    version: '1.3.4',
+    date: '2027-01-01',
+    sections: {
+      'Baru': [
+        'Pemilih & autocomplete tag pada filter sumber berbasis kolom teks (Groups, Artists, Series, Characters, Male/Female Tags, Tags): ketik beberapa huruf untuk saran otomatis lengkap jumlah komik, atau buka menu Pilih (Populer & A–Z) untuk memilih sertakan/kecualikan tanpa mengetik manual.',
+        'Tombol "Buat kategori baru" langsung di dalam dialog Pilih Kategori (dari tombol Tambah ke Koleksi di halaman detail komik maupun pindah kategori massal di Koleksi), otomatis tersimpan dan tercentang tanpa perlu bolak-balik ke Pengaturan.',
+        'Potong chapter panjang otomatis per Bagian (default 40 halaman, dapat diatur di Pengaturan Cepat Reader & Pengaturan → Reader) untuk galeri ratusan halaman: Reader dan preview grid hanya merender 1 bagian aktif serta membersihkan cache gambar antar-bagian agar lebih ringan dan HP tidak cepat panas.',
+      ],
+    },
+    sectionsEn: {
+      'New': [
+        'Tag picker and live autocomplete for text-based taxonomy filters (Groups, Artists, Series, Characters, Male/Female Tags, Tags): type a few letters for instant suggestions with counts, or open Browse (Popular & A–Z) to include/exclude tags without manual typing.',
+        'Added inline "Create new category" directly inside the Choose Category dialog (from Add to Library on Comic Detail and bulk category move in Library), immediately saving and selecting the new category without leaving the screen.',
+        'Automatic long-chapter splitting into bite-sized Parts (default 40 pages, configurable in Reader Quick Settings & Settings → Reader) for 100+ page single-chapter galleries: Reader and page preview grid render one active part at a time and clear decoded image caches between parts to reduce lag and device heat.',
+      ],
+    },
+  ),
+  ChangelogEntry(
     version: '1.3.3',
     date: '2026-12-25',
     sections: {

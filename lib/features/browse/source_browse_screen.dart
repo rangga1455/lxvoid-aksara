@@ -17,6 +17,7 @@ import '../../models/local_browse_filter.dart';
 import '../../models/manga.dart';
 import '../../models/source_filter.dart';
 import '../../providers/app_providers.dart';
+import '../../services/source_tag_suggestion_service.dart';
 import '../../services/webview_platform_service.dart';
 import '../detail/manga_detail_screen.dart';
 import '../library/widgets/manga_card.dart';
@@ -725,6 +726,7 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
     final result = await showSourceFilterSheetWithLocal(
       context,
       sourceName: widget.source.name,
+      sourceBaseUrl: widget.source.baseUrl,
       filters: _filters,
       localOptions: _localOptions,
       availableLocalTags: availableTags,
@@ -1142,20 +1144,62 @@ class _SourceBrowseScreenState extends ConsumerState<SourceBrowseScreen> {
             ),
           );
         } else if (f is TextSourceFilter && f.isModified) {
-          chips.add(
-            InputChip(
-              label: Text(
-                '${f.name}: ${f.state}',
-                style: const TextStyle(fontSize: 11.5),
-              ),
-              visualDensity: VisualDensity.compact,
-              materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              onDeleted: () {
-                setState(() => f.state = f.defaultValue);
-                _onNativeChipRemoved();
-              },
-            ),
+          final hitomiSource = SourceTagSuggestionService.isHitomiSource(
+            sourceName: widget.source.name,
+            sourceBaseUrl: widget.source.baseUrl,
           );
+          final ns = SourceTagSuggestionService.detectNamespace(
+            f.name,
+            hitomiSource: hitomiSource,
+          );
+          final tokens = ns != null ? CommaTagToken.parseAll(f.state) : const <CommaTagToken>[];
+          if (tokens.isNotEmpty) {
+            for (var i = 0; i < tokens.length; i++) {
+              final tok = tokens[i];
+              final isInc = !tok.excluded;
+              chips.add(
+                InputChip(
+                  avatar: Icon(
+                    isInc ? Icons.check_rounded : Icons.close_rounded,
+                    size: 14,
+                    color: isInc ? cs.onPrimaryContainer : cs.onErrorContainer,
+                  ),
+                  label: Text(
+                    '${f.name}: ${tok.value}',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: isInc ? cs.onPrimaryContainer : cs.onErrorContainer,
+                    ),
+                  ),
+                  backgroundColor: isInc ? cs.primaryContainer : cs.errorContainer,
+                  deleteIconColor: isInc ? cs.onPrimaryContainer : cs.onErrorContainer,
+                  visualDensity: VisualDensity.compact,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  onDeleted: () {
+                    final next = List<CommaTagToken>.of(tokens)..removeAt(i);
+                    setState(() => f.state = CommaTagToken.formatAll(next));
+                    _onNativeChipRemoved();
+                  },
+                ),
+              );
+            }
+          } else {
+            chips.add(
+              InputChip(
+                label: Text(
+                  '${f.name}: ${f.state}',
+                  style: const TextStyle(fontSize: 11.5),
+                ),
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                onDeleted: () {
+                  setState(() => f.state = f.defaultValue);
+                  _onNativeChipRemoved();
+                },
+              ),
+            );
+          }
         }
       }
     }

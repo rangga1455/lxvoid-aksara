@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/utils/debouncer.dart';
+import '../../core/widgets/category_picker_dialog.dart';
 import '../../core/widgets/empty_state.dart';
 import '../../models/app_settings.dart';
 import '../../models/category.dart';
@@ -670,12 +671,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         final common = selected
             .map((m) => m.categoryIds.toSet())
             .reduce((a, b) => a.intersection(b));
-        final picked = await showDialog<Set<int>>(
-          context: context,
-          builder: (_) => _CategoryPickerDialog(
-            categories: categories,
-            initial: common,
-            count: selected.length,
+        final picked = await showCategoryPickerDialog(
+          context,
+          ref,
+          title: tr(
+            'Pindah Kategori (${selected.length} judul)',
+            'Move category (${selected.length} titles)',
+          ),
+          initialCategories: categories,
+          initialSelectedIds: common,
+          fallbackToDefaultWhenEmpty: false,
+          helperNote: tr(
+            'Tanpa pilihan = masuk kategori Default.',
+            'No selection = Default category.',
           ),
         );
         if (picked == null) return null;
@@ -1097,68 +1105,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
           },
         );
       },
-    );
-  }
-}
-
-class _CategoryPickerDialog extends StatefulWidget {
-  const _CategoryPickerDialog({
-    required this.categories,
-    required this.initial,
-    required this.count,
-  });
-
-  final List<MangaCategory> categories;
-  final Set<int> initial;
-  final int count;
-
-  @override
-  State<_CategoryPickerDialog> createState() => _CategoryPickerDialogState();
-}
-
-class _CategoryPickerDialogState extends State<_CategoryPickerDialog> {
-  late final Set<int> _picked = {...widget.initial};
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: Text(tr('Pindah Kategori (${widget.count} judul)', 'Move category (${widget.count} titles)')),
-      content: SizedBox(
-        width: 360,
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final cat in widget.categories)
-              CheckboxListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(cat.displayName),
-                value: _picked.contains(cat.id),
-                onChanged: (v) => setState(() {
-                  if (v == true) {
-                    _picked.add(cat.id);
-                  } else {
-                    _picked.remove(cat.id);
-                  }
-                }),
-              ),
-            const SizedBox(height: 4),
-            Text(
-              tr('Tanpa pilihan = masuk kategori Default.', 'No selection = Default category.'),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(tr('Batal', 'Cancel')),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, _picked),
-          child: Text(tr('Simpan', 'Save')),
-        ),
-      ],
     );
   }
 }
